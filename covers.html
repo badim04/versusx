@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cover studio</title>
+  <style>
+    body { margin: 0; padding: 16px; background: #05070c; color: #cfd8e8; font: 14px Inter, system-ui, sans-serif; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+    figure { margin: 0; } img { width: 100%; border-radius: 12px; display: block; } figcaption { padding: 6px 2px; }
+  </style>
+</head>
+<body>
+  <p>Cover studio (development): renders every game cover and, on the dev server, saves them to web/covers/.</p>
+  <div class="grid" id="grid"></div>
+  <script type="module" src="/versusx/covers-studio.js"></script>
+</body>
+</html>

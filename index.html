@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07041a">
+  <meta name="description" content="VersusX is a challenge platform for skill games: Chess, Draughts, Whot, Ludo, 8-Ball and more, head-to-head against real people. Play ranked for free, stake a match on your skill, or win a tournament.">
+  <title>VersusX</title>
+  <link rel="icon" href="/versusx/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/versusx/manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/versusx/style.css">
+  <link rel="stylesheet" href="/versusx/features.css">
+</head>
+<body>
+  <div id="net" class="net hidden">Reconnecting…</div>
+  <div id="alertBar" class="alertBar hidden" role="status"></div>
+  <canvas id="fx" class="fx" aria-hidden="true"></canvas>
+
+  <header class="top">
+    <div class="topIn">
+      <a class="logo" href="#" id="logo" aria-label="VersusX home"><span class="logoMark">V<i>X</i></span><span class="logoWord">VERSUS<b>X</b></span></a>
+      <div class="topRight">
+        <div class="guestBtns" id="guestBtns">
+          <button class="btn ghost" data-act="signInTab">Sign in</button>
+          <button class="btn" data-act="registerTab">Register</button>
+        </div>
+        <div class="walletChip hidden" id="walletChip">
+          <span class="wcBal" id="wcBal"></span>
+          <button class="btn small" id="walletBtn">Wallet</button>
+        </div>
+        <button class="iconBtn" id="soundBtn" aria-label="Sound settings">🔊</button>
+        <button class="iconBtn friendsBtn" id="friendsBtn" aria-label="Friends and alerts">👥<span class="badge hidden" id="notifBadge"></span></button>
+        <button class="me" id="meBtn" aria-label="Your profile">
+          <span class="avatar" id="meAvatar">?</span>
+          <span class="meText"><b id="meName">…</b><small id="meRating"></small></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="side" id="side" aria-label="Menu">
+    <button data-nav="home" class="on">🏠 <span>Home</span></button>
+    <button data-nav="games">🎮 <span>Games</span></button>
+    <button data-nav="tourneys">🏆 <span>Tournaments</span></button>
+    <button data-nav="rankings">📈 <span>Rankings</span></button>
+    <div class="sideHead">You</div>
+    <button data-nav="wallet">💰 <span>Wallet</span></button>
+    <button data-nav="friends">👥 <span>Friends</span></button>
+    <button data-nav="profile">👤 <span>Profile</span></button>
+    <button data-nav="invite">🎁 <span>Invite & earn</span></button>
+  </nav>
+
+  <main>
+    <!-- HOME -->
+    <section id="home" class="screen">
+      <div id="resume" class="resume hidden">
+        <span>⚡ You have a match in progress</span>
+        <button class="btn small" id="resumeBtn">Back to match</button>
+      </div>
+      <div class="hero" id="hero"></div>
+      <div id="waitingHome" class="hidden">
+        <div class="rowHead"><h3><span class="liveDot"></span>Waiting now</h3><small class="muted">Tap Join to play them</small></div>
+        <div class="waitList" id="waitList"></div>
+      </div>
+      <div id="homeBody"></div>
+    </section>
+
+    <!-- GAMES: every game, search and categories -->
+    <section id="games" class="screen hidden">
+      <div class="pageTitle"><h1>Games</h1><p class="muted">Pick a game: ranked, a challenge for VX, a friend, or practice against the computer.</p></div>
+      <div class="search">
+        <span aria-hidden="true">🔍</span>
+        <input id="searchInput" type="search" placeholder="Search games" aria-label="Search games" autocomplete="off">
+      </div>
+      <div class="chips" id="cats" role="tablist" aria-label="Game categories"></div>
+      <div id="lobby"></div>
+    </section>
+
+    <!-- TOURNAMENTS -->
+    <section id="tourneys" class="screen hidden"><div id="tourneyPage"></div></section>
+
+    <!-- GAME PAGE (shared by every game) -->
+    <section id="gameMenu" class="screen hidden">
+      <button class="back" data-go="games">← All games</button>
+      <div class="stage" id="stage"></div>
+
+      <div class="gameCols">
+        <div class="card playCard">
+          <div class="modeTabs" id="modeTabs" role="tablist">
+            <button data-mode="ranked" class="on">Ranked</button>
+            <button data-mode="bet">Challenge</button>
+            <button data-mode="friend">Friend</button>
+            <button data-mode="practice">Practice</button>
+          </div>
+
+          <div class="pane" data-pane="ranked">
+            <label class="fieldLabel">Play for <small class="muted" id="stakeHint"></small></label>
+            <div class="chipsRow stakes" id="stakes"></div>
+            <label class="fieldLabel">Format</label>
+            <div class="chipsRow" id="tcs"></div>
+            <button class="btn big" id="findBtn">Find opponent</button>
+            <p class="muted small" id="stakeNote"></p>
+          </div>
+
+          <div class="pane hidden" data-pane="bet" id="offerCard">
+            <div id="myOffer"></div>
+            <div class="offerForm" id="offerForm">
+              <label class="fieldLabel">Challenge amount <small class="muted" id="offerUsd"></small></label>
+              <div class="amount">
+                <input id="offerAmount" type="number" min="10" step="1" inputmode="numeric" placeholder="0" aria-label="Challenge amount in VX">
+                <span class="unit">VX</span>
+                <button data-act="half">½</button><button data-act="double">2×</button>
+              </div>
+              <label class="fieldLabel">Format</label>
+              <div class="chipsRow" id="offerTc"></div>
+              <button class="btn big" id="offerBtn">Post challenge</button>
+              <p class="muted small">Anyone who agrees to your amount can accept. Cancel before then and it comes back.</p>
+            </div>
+            <div class="rowHead"><h4>Open challenges</h4></div>
+            <div class="list" id="offerList"></div>
+          </div>
+
+          <div class="pane hidden" data-pane="friend">
+            <p class="muted">Play a friend for free. Send them a link, or invite someone from your friends list.</p>
+            <label class="fieldLabel">Format</label>
+            <div class="chipsRow" id="friendTc"></div>
+            <div class="row"><button class="btn big" id="challengeBtn">Create link</button><button class="btn big ghost" data-nav="friends">👥 Invite</button></div>
+            <div id="challengeBox" class="challengeBox hidden">
+              <input id="challengeLink" readonly aria-label="Challenge link">
+              <div class="row">
+                <button class="btn small" id="copyBtn">Copy</button>
+                <a class="btn small wa" id="waBtn" target="_blank" rel="noopener">WhatsApp</a>
+                <button class="btn small ghost" id="shareLinkBtn">Share</button>
+              </div>
+              <p class="muted pulse" id="challengeWait">Waiting for your friend to open it…</p>
+            </div>
+          </div>
+
+          <div class="pane hidden" data-pane="practice" id="botCard">
+            <p class="muted">Learn and test against the computer. Free: no rating, no money.</p>
+            <label class="fieldLabel">Format</label>
+            <div class="chipsRow" id="botTc"></div>
+            <label class="fieldLabel">Level</label>
+            <div class="levels">
+              <button class="lvl" data-bot="easy"><b>😊</b>Easy</button>
+              <button class="lvl" data-bot="medium"><b>🤔</b>Medium</button>
+              <button class="lvl" data-bot="hard"><b>😈</b>Hard</button>
+            </div>
+            <button class="btn big" id="practiceStart">Start practice</button>
+          </div>
+        </div>
+
+        <div class="card infoCard">
+          <div class="modeTabs" id="infoTabs" role="tablist">
+            <button data-info="how" class="on">How to play</button>
+            <button data-info="rules">Full rules</button>
+            <button data-info="top">Top players</button>
+          </div>
+          <div class="pane" data-ipane="how" id="howto"></div>
+          <div class="pane hidden rulesText" data-ipane="rules" id="rules"></div>
+          <div class="pane hidden" data-ipane="top">
+            <div id="miniBoard"><p class="muted">Loading…</p></div>
+            <button class="btn ghost" id="lbBtn">See full rankings</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLAY -->
+    <section id="page" class="screen hidden">
+      <div class="pageTop"><button class="pageBack" id="pageBack" aria-label="Back">‹ Back</button></div>
+      <div class="pageSheet" id="pageSheet"></div>
+    </section>
+
+    <section id="play" class="screen hidden">
+      <div class="arena">
+        <div class="pbar" id="barTop"></div>
+        <div class="boardWrap">
+          <div class="board3d" id="draft3d"></div>
+          <div class="board" id="board">
+            <div class="cells" id="cells"></div>
+            <div class="pieces" id="pieces"></div>
+          </div>
+          <button class="viewBtn flatBtn" data-view3d>◢ 3D view</button>
+        </div>
+        <div class="whot hidden" id="whotTable">
+          <div class="board3d whot3d" id="whot3d"></div>
+          <div class="wOpp" id="wOpp"></div>
+          <div class="wCenter">
+            <button class="wMarket" data-whot="market" aria-label="Go to market">
+              <div class="wc back"><span>WHOT</span></div>
+              <b id="wMarketCount"></b><small>Market</small>
+            </button>
+            <div class="wPile" id="wPile"></div>
+          </div>
+          <div class="wInfo" id="wInfo"></div>
+          <div class="wHand" id="wHand"></div>
+        </div>
+        <div class="c4 hidden" id="c4Table">
+          <div class="board3d" id="c43d"></div>
+          <div class="c4Board" id="c4Board"></div>
+        </div>
+        <div class="wh hidden" id="whTable">
+          <div class="whTop"><span id="whScore"></span><span id="whOpp"></span></div>
+          <div class="whWord" id="whWord"></div>
+          <div class="whGrid" id="whGrid"></div>
+          <div class="whFound" id="whFound"></div>
+        </div>
+        <div class="ar hidden" id="arTable">
+          <div class="arTop"><span id="arEnd"></span><span id="arWind"></span><span id="arScore"></span></div>
+          <div class="arStage" id="arStage" aria-label="Archery: press and hold to draw, move to aim, let go to shoot">
+            <div class="ar3d" id="ar3d"></div>
+            <canvas id="arCanvas" width="600" height="600"></canvas>
+          </div>
+          <p class="arInfo" id="arInfo"></p>
+        </div>
+        <div class="jp hidden" id="jpTable">
+          <div class="jpTop"><span id="jpRound"></span><span id="jpScore"></span></div>
+          <div class="jpSeats" id="jpSeats"></div>
+          <div class="board3d" id="jp3d"></div>
+          <div class="jpMid">
+            <div class="jpCenter">
+              <div class="jpPile"><div class="jc back"></div><small id="jpPileN"></small></div>
+              <p class="jpNews" id="jpNews"></p>
+            </div>
+            <div class="jpSignal" id="jpSignal"></div>
+            <button class="jpCall" id="jpCall">JACKPOT!<small>call it when your partner signals</small></button>
+            <p class="jpInfo" id="jpInfo"></p>
+          </div>
+          <div class="jpHand" id="jpHand"></div>
+          <div class="jpGestures" id="jpGestures"></div>
+        </div>
+        <div class="bj hidden" id="bjTable">
+          <div class="bjInfo"><span id="bjRound"></span><span id="bjScore"></span></div>
+          <div class="board3d" id="bj3d"></div>
+          <div class="bjHands" id="bjOpp"></div>
+          <div class="bjMid" id="bjMid"></div>
+          <div class="bjHands" id="bjMe"></div>
+          <div class="bjActions" id="bjActions">
+            <button class="btn" data-bj="hit">Hit</button>
+            <button class="btn ghost" data-bj="stand">Stand</button>
+            <button class="btn ghost" data-bj="double">Double</button>
+            <button class="btn ghost" data-bj="split">Split</button>
+          </div>
+        </div>
+        <div class="chess hidden" id="chessTable"><div class="board3d" id="chess3d"></div><div class="chessBoard" id="chessBoard"></div><button class="viewBtn flatBtn" data-view3d>◢ 3D view</button></div>
+        <div class="ludo hidden" id="ludoTable">
+          <div class="board3d" id="ludo3d"></div><svg id="ludoBoard" class="ludoBoard" viewBox="0 0 15 15" role="img" aria-label="Ludo board"></svg>
+          <div class="ludoBar"><button class="dice" id="ludoDice" aria-label="Roll the die"></button><p id="ludoInfo"></p></div>
+        </div>
+        <div class="pool hidden" id="poolTable">
+          <div class="poolTop" id="poolGroups"></div>
+          <div class="poolStage" id="poolStage">
+            <div class="board3d pool3d" id="pool3d"></div>
+            <canvas id="poolCanvas" width="1100" height="600" aria-label="Pool table: drag to aim"></canvas>
+            <div class="poolPull" id="poolPull" aria-label="Pull down and let go to shoot"><div class="ppCue" id="ppCue"></div><small>PULL</small></div>
+            <button class="viewBtn poolCam" id="poolCam">⬆ Top view</button>
+            <div class="poolFine" id="poolFine" aria-label="Fine aim: drag up or down"><i></i></div>
+            <div class="poolPop hidden" id="poolPop"></div>
+          </div>
+          <div class="poolBar">
+            <label class="slider">Power <input type="range" id="poolPower" min="5" max="100" value="60"></label>
+            <button class="btn" id="poolShoot">Shoot</button>
+          </div>
+          <p class="poolInfo" id="poolInfo"></p>
+        </div>
+        <div class="hoops hidden" id="hoopsTable">
+          <div class="hoopsTop"><span id="hoopsTime"></span><span id="hoopsScore"></span></div>
+          <div class="hoopsStage" id="hoopsStage" aria-label="Basketball: swipe up to shoot">
+            <canvas id="hoopsCanvas" width="400" height="640"></canvas>
+            <div class="hoops3d" id="hoops3d"></div>
+            <div class="hoopsPop hidden" id="hoopsPop"></div>
+            <div class="hoopsFire hidden" id="hoopsFire">🔥 ON FIRE +1</div>
+            <div class="hoopsMeter hidden" id="hoopsMeter" aria-hidden="true"><i></i><b></b></div>
+          </div>
+        </div>
+        <div class="tanks hidden" id="tanksTable">
+          <div class="tankStage">
+            <div class="board3d tanks3d" id="tanks3d"></div>
+            <canvas id="tanksCanvas" width="960" height="540" aria-label="Tanks battlefield: drag to aim"></canvas>
+            <div class="tWind" id="tWind"></div>
+            <div class="tPull" id="tPull" aria-label="Pull down to set the power, let go to fire"><div class="tpFill" id="tpFill"></div><b id="tpVal"></b><small>PULL</small></div>
+          </div>
+          <div class="tankCtl">
+            <label class="slider">Angle <b id="tAngleV"></b><input type="range" id="tAngle" min="0" max="180"></label>
+            <label class="slider">Power <b id="tPowerV"></b><input type="range" id="tPower" min="5" max="100"></label>
+            <div class="chipsRow" id="tWeapons"></div>
+            <div class="tDrive"><button class="btn ghost small" data-tdrive="-1">◀ Drive</button><small id="tMoves"></small><button class="btn ghost small" data-tdrive="1">Drive ▶</button></div>
+            <button class="btn big" id="tFire">🔥 Fire!</button>
+          </div>
+          <p class="poolInfo" id="tInfo"></p>
+        </div>
+        <div class="racing hidden" id="racingTable">
+          <div class="rcView" id="rcView">
+            <canvas id="rcFlat" class="rcFlat hidden" aria-label="Race map"></canvas>
+            <p class="rcNo3d hidden">This browser can't show the 3D race, so you get the map view.</p>
+            <div class="rcFx" id="rcFx" aria-hidden="true"></div>
+            <div class="rcHud" id="rcHud"></div>
+            <ol class="rcOrder" id="rcOrder" aria-label="Running order"></ol>
+            <canvas class="rcMap" id="rcMap" aria-label="Track map"></canvas>
+            <div class="rcSpeed" id="rcSpeed"></div>
+            <div class="rcCount hidden" id="rcCount" aria-live="polite"></div>
+            <div class="rcMsg hidden" id="rcMsg" role="status"></div>
+            <button class="rcItem" id="rcItem" aria-label="No item" disabled></button>
+            <div class="rcPads hidden" id="rcPads">
+              <div class="rcSteer">
+                <button data-rcpad="left" aria-label="Steer left">◀</button>
+                <button data-rcpad="right" aria-label="Steer right">▶</button>
+              </div>
+              <button class="rcBrake" data-rcpad="brake" aria-label="Brake">⏬<small>Brake</small></button>
+            </div>
+            <div class="rcGarage hidden" id="rcGarage"></div>
+          </div>
+          <p class="poolInfo" id="rcInfo"></p>
+        </div>
+        <div class="callout hidden" id="callout" role="status" aria-live="polite"></div>
+        <div class="pbar me" id="barBottom"></div>
+        <div class="feed" id="feed"></div>
+        <div class="actions">
+          <div class="status" id="status"></div>
+          <div class="pot hidden" id="pot"></div>
+          <div class="chatBox hidden" id="chatBox">
+            <div class="chatLog" id="chatLog"></div>
+            <div class="emotes" id="emotes"></div>
+            <form class="chatForm" id="chatForm" autocomplete="off">
+              <input id="chatInput" maxlength="200" placeholder="Say something…" aria-label="Chat message">
+              <button class="btn small" type="submit">Send</button>
+            </form>
+          </div>
+          <div class="row actRow">
+            <button class="btn ghost small" id="chatBtn">💬 Chat <span class="badge hidden" id="chatBadge"></span></button>
+            <button class="btn ghost small" id="micBtn" aria-pressed="false">🎤 Mic off</button>
+            <button class="btn ghost small" id="speakerBtn" aria-pressed="false">🔈 Speaker off</button>
+            <button class="btn small hidden" id="resultBtn">Result</button>
+            <button class="btn ghost small danger" id="resignBtn">Resign</button>
+          </div>
+          <div class="replayBar hidden" id="replayBar">
+            <div class="rpInfo" id="rpInfo"></div>
+            <input type="range" id="rpSlider" min="0" max="0" value="0" aria-label="Move">
+            <div class="rpBtns">
+              <button class="btn ghost small" data-rp="first" aria-label="Start">⏮</button>
+              <button class="btn ghost small" data-rp="prev" aria-label="Previous move">◀</button>
+              <button class="btn small" data-rp="play" id="rpPlay" aria-label="Play">▶ Play</button>
+              <button class="btn ghost small" data-rp="next" aria-label="Next move">▶</button>
+              <button class="btn ghost small" data-rp="last" aria-label="End">⏭</button>
+              <button class="btn ghost small" data-rp="close">Close</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottomNav" id="bottomNav" aria-label="Main">
+    <button data-nav="home" class="on"><span>🏠</span>Home</button>
+    <button data-nav="games"><span>🎮</span>Games</button>
+    <button data-nav="tourneys"><span>🏆</span>Tourneys</button>
+    <button data-nav="wallet"><span>💰</span>Wallet</button>
+    <button data-nav="profile"><span>👤</span>Profile</button>
+  </nav>
+
+  <div id="searching" class="overlay hidden">
+    <div class="sheet center">
+      <div class="radar"><span></span><span></span><span></span><b id="searchIcon"></b></div>
+      <h3>Finding an opponent</h3>
+      <p class="muted" id="searchInfo"></p>
+      <p class="searchTime" id="searchTime">0:00</p>
+      <button class="btn ghost" id="cancelSearch">Cancel</button>
+      <div id="searchOthers" class="searchOthers hidden">
+        <h4>Others waiting now: switch and play</h4>
+        <div class="waitList" id="searchWaitList"></div>
+      </div>
+    </div>
+  </div>
+
+  <button id="resumeFloat" class="resumeFloat hidden">⚡ Back to your game</button>
+  <div class="bigPop hidden" id="bigPop" aria-live="polite"></div>
+  <div id="modal" class="overlay hidden"><div class="sheet" id="sheet"></div></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/versusx/config.js"></script>
+  <script type="module" src="/versusx/app.js"></script>
+</body>
+</html>
