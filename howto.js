@@ -545,7 +545,7 @@ const racingH = {
       'Quitting a 1v1 race gives the win to the other player. In a 4-player race you are out and the race goes on.'] },
     { h: 'Winning', items: [
       'The first car across the line after the last lap wins the race and the whole pot (minus the fee). The race ends at that moment; everyone else is placed by how far they got.',
-      'Time limit: 4 minutes 40 seconds for 3 laps (3 minutes 20 seconds for 2). If nobody finishes, the car furthest ahead wins. If nobody left the grid, the race is called off and any VX put in is refunded.',
+      'Time limit: 4 minutes 40 seconds for 3 laps (3 minutes 20 seconds for 2). If nobody finishes, the car furthest ahead wins. If nobody left the grid, the race is called off and anything put in is refunded.',
       'Practice races against the computer are free and unrated. Computer cars get a small speed help when they fall behind you and ease off when far ahead; real races have no help for anyone.'] },
   ],
 };

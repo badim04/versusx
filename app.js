@@ -197,7 +197,7 @@ const unitPrice = (v) => {
   }
 };
 const DEC = () => app.wallet?.token?.decimals ?? 6;
-const SYM = () => app.wallet?.token?.symbol || 'VX';
+const SYM = () => app.wallet?.token?.symbol || 'CBM';
 const tokens = (units) => units / 10 ** DEC();
 // 1250 -> "1,250", 2500000 -> "2.5M"
 const vxNum = (whole) => (whole >= 1e6
@@ -379,7 +379,7 @@ function onMessage(msg) {
       if (msg.searching) resumeSearch(msg.searching);
       else if (app.searching) {
         stopSearch();
-        toast(app.searching?.stake ? 'Your search ended while you were offline. Your VX was refunded.' : 'Your search ended while you were offline.');
+        toast(app.searching?.stake ? `Your search ended while you were offline. Your ${SYM()} was refunded.` : 'Your search ended while you were offline.');
       }
       app.myOffer = msg.offer || null;
       send({ type: 'social' });
@@ -800,7 +800,7 @@ function renderMenu() {
   for (const p of document.querySelectorAll('[data-pane]')) p.classList.toggle('hidden', p.dataset.pane !== app.mode);
   $('#stakes').innerHTML = `<button data-stake="" class="${!app.stake ? 'on' : ''}">Free<small>rating only</small></button>` + presets.map((n) => `
     <button data-stake="${n}" class="${app.stake === n ? 'on' : ''} ${locked(n) ? 'locked' : ''}">${locked(n) ? '🔒 ' : ''}${vxWhole(n)}<small>${esc(usdHintWhole(n))}</small></button>`).join('');
-  $('#stakeHint').textContent = w?.signedIn ? `Balance ${vx(w.balance)}` : 'Sign in to play for VX';
+  $('#stakeHint').textContent = w?.signedIn ? `Balance ${vx(w.balance)}` : `Sign in to play for ${SYM()}`;
   $('#stakeNote').textContent = app.stake
     ? `Everyone at the table puts in ${vxWhole(app.stake)}. Winner takes the pot minus the ${rakePct()}% fee. Draws are refunded.`
     : 'Free ranked game: wins move your rating.';
@@ -955,7 +955,7 @@ function confirmBet({ units, game, tc, kind }, onYes) {
   const bal = app.wallet?.balance ?? null;
   app.onConfirm = onYes;
   openModal('confirm', `
-    <h2>Play for VX?</h2>
+    <h2>Play for ${esc(SYM())}?</h2>
     <div class="betBig"><b>${esc(vx(units))}</b><span class="muted">${esc(usdHint(units))} · ${esc(m.name)} · ${esc(f?.label || tc)}</span></div>
     <ul class="betRules">
       ${kind === 'rematch' ? '' : `<li>${esc(vx(units))} leaves your balance as soon as you say yes.</li>`}
@@ -1067,7 +1067,7 @@ function resumeSearch({ game, tc, stake }) {
   const fmt = meta(game).formats.find((f) => f.id === tc);
   $('#searchInfo').textContent = `${meta(game).name} · ${fmt?.label || tc} · ${stake ? `${vxWhole(stake)} challenge` : 'Ranked'}`;
   $('#searchIcon').innerHTML = icon(game, 44);
-  $('#cancelSearch').textContent = stake ? 'Cancel and refund my VX' : 'Cancel';
+  $('#cancelSearch').textContent = stake ? `Cancel and refund my ${SYM()}` : 'Cancel';
   $('#searching').classList.remove('hidden');
   renderWaiting();
   clearInterval(searchTick);
@@ -2340,7 +2340,7 @@ function renderProfile(msg) {
       <div><b>${s.wins ?? 0}-${s.losses ?? 0}-${s.draws ?? 0}</b><small>won-lost-drawn</small></div>
     </div>
     ${u.signedIn ? `<div class="moneyStrip">
-      <div><small>VX games</small><b>${mny.bets ?? 0}</b></div>
+      <div><small>${esc(SYM())} games</small><b>${mny.bets ?? 0}</b></div>
       <div><small>Winnings</small><b>${esc(vx(mny.won || 0))}</b></div>
       <div><small>Biggest win</small><b>${esc(vx(mny.biggest || 0))}</b></div>
       <div><small>Overall</small><b class="${(mny.net || 0) >= 0 ? 'win' : 'loss'}">${(mny.net || 0) >= 0 ? '+' : '−'}${esc(vx(Math.abs(mny.net || 0)))}</b></div>
@@ -2990,7 +2990,7 @@ function renderWallet() {
   if (!w) return;
   const c = w.cashout || {};
   const KINDS = {
-    deposit: 'Deposit', stake: 'VX put in a game', payout: 'Winnings', refund: 'Refund', faucet: 'Test tokens', referral: 'Referral earnings',
+    deposit: 'Deposit', stake: 'Put in a game', payout: 'Winnings', refund: 'Refund', faucet: 'Test tokens', referral: 'Referral earnings',
     withdraw: 'Cash-out', withdraw_refund: 'Cash-out refunded', convert: 'Conversion',
     p2p_escrow: 'Held in escrow (agent order)', p2p_release: 'Agent order completed', p2p_return: 'Escrow returned',
   };
@@ -3052,7 +3052,7 @@ function renderWallet() {
       ${w.inPlay ? `<span class="muted">Plus ${esc(vx(w.inPlay))} in a game right now</span>` : ''}
     </div>
     ${w.month ? `<div class="moneyStrip">
-      <div><small>This month: VX games</small><b>${w.month.bets}</b></div>
+      <div><small>This month: ${esc(SYM())} games</small><b>${w.month.bets}</b></div>
       <div><small>This month: won</small><b>${esc(vx(w.month.won))}</b></div>
       <div><small>This month overall</small><b class="${w.month.net >= 0 ? 'win' : 'loss'}">${w.month.net >= 0 ? '+' : '−'}${esc(vx(Math.abs(w.month.net)))}</b></div>
       <div><small>Referral earnings</small><b>${esc(vx(w.allTime?.referral || 0))}</b></div>
@@ -3912,7 +3912,7 @@ document.addEventListener('click', async (e) => {
     case 'pageBack': return closeModal();
     case 'cancelSearch':
       if (app.searching) send({ type: 'unqueue' });
-      if (app.searching?.stake) toast('Search cancelled. Your VX was refunded.');
+      if (app.searching?.stake) toast(`Search cancelled. Your ${SYM()} was refunded.`);
       return stopSearch();
     case 'offerBtn': return askLudoRule(app.offerTc, (tc) => { app.offerTc = tc; postOffer(); });
     case 'findBtn': return askLudoRule(app.rankTc, (tc) => { app.rankTc = tc; startSearch(tc); });

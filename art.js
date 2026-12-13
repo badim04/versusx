@@ -219,6 +219,6 @@ export function heroArt() {
       <text x="-31" y="-31" font-size="24" font-weight="900" ${F} fill="#15171c">A</text><text x="0" y="18" text-anchor="middle" font-size="48" fill="#15171c">♠</text></g></g>
     <g class="float f3">${piece(78, 92, true, true)}</g>
     <g class="float f2"><circle cx="292" cy="206" r="26" fill="#e3262e" stroke="#7a0f15" stroke-width="4"/><circle cx="292" cy="206" r="16" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/></g>
-    <g class="float f1"><circle cx="66" cy="208" r="22" fill="#f5c518" stroke="#8a6a00" stroke-width="4"/><text x="66" y="215" text-anchor="middle" font-size="20" font-weight="900" ${F} fill="#5a4400">VX</text></g>
+    <g class="float f1"><circle cx="66" cy="208" r="22" fill="#f5c518" stroke="#8a6a00" stroke-width="4"/><text x="66" y="215" text-anchor="middle" font-size="13" font-weight="900" ${F} fill="#5a4400">CBM</text></g>
   </svg>`;
 }

@@ -204,7 +204,7 @@ function buildWorld(scene, q) {
   });
   scene.add(city, roof);
   // floating holo billboards
-  const ads = ['RACE · WIN · REPEAT', 'VX TOKEN', 'NO LIMITS', 'HARBOUR LOOP'];
+  const ads = ['RACE · WIN · REPEAT', 'CBM TOKEN', 'NO LIMITS', 'HARBOUR LOOP'];
   for (let i = 0; i < 6; i++) {
     const s = (i + 0.5) * (TRACK.length / 6), p = pointAt(s, (i % 2 ? 1 : -1) * (HALF + VERGE + 16));
     const board = new THREE.Mesh(new THREE.PlaneGeometry(26, 7), new THREE.MeshBasicMaterial({
