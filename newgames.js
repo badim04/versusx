@@ -191,6 +191,8 @@ export function renderLudo(fresh) {
   g.ludoRolls = st.ply;
   if (rolled) ctx.sound('deal');
   if (g.ludoPickFor != null && !(mine && st.phase === 'move')) g.ludoPickFor = null;
+  // the die (or both dice) picked in the tray: forget it once it's used or the turn moves on
+  if (g.ludoDie != null && !(mine && st.phase === 'move' && (st.options || []).some((o) => o.die === g.ludoDie))) g.ludoDie = null;
   ludo3d({
     tokens: tokenList(), turn: (3 - (st.quarter[g.you] ?? 3) + 4) % 4, canRoll: mine && st.phase === 'roll', dieColor: LCOL[ORDER[st.quarter[st.turn]]],
     face: shown, used: st.dice ? st.used : [false, false], rolled,
@@ -207,6 +209,7 @@ export function renderLudo(fresh) {
   const left = st.dice ? st.dice.filter((_, d) => !st.used[d]) : [];
   $('#ludoInfo').innerHTML = g.ended || st.result ? 'Game over'
     : mine && g.ludoPickFor != null ? ludoChooser(st, g.ludoPickFor)
+    : mine && st.phase === 'move' ? ludoTray(st, g.ludoDie)
     : mine ? (st.phase === 'roll' ? `<b style="color:${LCOL[myCol]}">Your turn</b>: tap the dice to roll${last?.action === 'move' && last.side === g.you ? ' again' : ''}` : `You have <b>${left.join(' and ')}</b> to play: tap a glowing token`)
     : last?.action === 'roll' ? `${ctx.esc(who(last.side))} rolled <b>${diceText(last.n)}</b>${st.turn !== last.side ? ': no move' : ''}` : last?.action === 'three-sixes' ? `${ctx.esc(who(last.side))} rolled three double 6s: turn over`
     : last?.action === 'timeout' ? `${ctx.esc(who(last.side))} ran out of time: turn lost`
@@ -230,7 +233,7 @@ function tokenList() {
       const key = `${x},${y}`;
       const n = (where[key] = (where[key] || 0) + 1) - 1;
       if (n) { x += (n % 2 ? 0.22 : -0.22); y += n > 1 ? 0.22 : -0.1; }
-      const can = side === g.you && st.movable.includes(i) && mineNow(g);
+      const can = side === g.you && mineNow(g) && (g.ludoDie != null ? (st.options || []).some((o) => o.token === i && o.die === g.ludoDie) : st.movable.includes(i));
       list.push({ key: `${side}:${i}`, side, i, x, y, col, q, can });
     });
   }
@@ -307,6 +310,14 @@ function ludoPick(token) {
   if (g?.game !== 'ludo' || !mineNow(g) || g.pending || g.state.phase !== 'move') return;
   const opts = (g.state.options || []).filter((o) => o.token === token);
   if (!opts.length) return;
+  // a number picked in the tray first: that token moves by it
+  if (g.ludoDie != null) {
+    const o = opts.find((x) => x.die === g.ludoDie);
+    if (!o) return ctx.toast('That token can\'t move by that number: pick another number or token');
+    const die = g.ludoDie;
+    g.ludoDie = null;
+    return ludoGo(token, die);
+  }
   if (opts.length === 1) return ludoGo(token, opts[0].die);
   g.ludoPickFor = token;
   renderLudo();
@@ -321,6 +332,20 @@ function ludoChooser(st, token) {
   const opts = (st.options || []).filter((o) => o.token === token);
   const label = (o) => (o.die === 'both' ? `${st.dice[0]} + ${st.dice[1]} = ${st.dice[0] + st.dice[1]}` : st.tokens[st.turn][token] === -1 ? `${st.dice[o.die]}: bring it out` : `Move ${st.dice[o.die]}`);
   return `<span class="ldChoose">${opts.map((o) => `<button class="btn small" data-ldie="${o.die}" data-ltok="${token}">${label(o)}</button>`).join('')}<button class="btn small ghost" data-ldie="x">✕</button></span>`;
+}
+
+// The dice tray (like the Ludo apps): one button per die and one for both together, e.g. [6] [7] [1].
+// Pick a number, then the token; or tap a token straight away.
+function ludoTray(st, sel) {
+  const opts = st.options || [];
+  const btn = (die, label, sub) => {
+    const ok = opts.some((o) => o.die === die);
+    return `<button class="ldTray ${sel === die ? 'on' : ''}" data-lsel="${die}" ${ok ? '' : 'disabled'}><b>${label}</b><small>${sub}</small></button>`;
+  };
+  const free = [0, 1].filter((d) => !st.used[d]);
+  const parts = free.map((d) => btn(d, st.dice[d], st.dice[d] === 6 && st.tokens[st.turn].includes(-1) ? 'or bring out' : 'die'));
+  if (free.length === 2) parts.splice(1, 0, btn('both', st.dice[0] + st.dice[1], 'both'));
+  return `<span class="ldTrayRow">${parts.join('')}</span><small class="ldHint">${sel != null ? 'Now tap a glowing token' : 'Pick a number, then a token (or tap a token)'}</small>`;
 }
 
 function ludoRoll() {
@@ -938,10 +963,12 @@ export function renderTanks() {
     if (fresh && st.lastShot) {
       tank.anim = true;
       const shot = st.lastShot;
-      v.shot(shot, { terrain: st.terrain, tanks: st.tanks }, { onImpact: () => shotPop(shot), done: () => { tank.anim = null; if (game()?.game === 'tanks') renderTanks(); } });
+      // the state after THIS shot (a later shot may arrive while this one is still flying)
+      const after = { terrain: st.terrain, tanks: st.tanks.map((t) => ({ ...t })) };
+      v.shot(shot, after, { onImpact: () => shotPop(shot), done: () => { tank.anim = v.busy() ? true : null; if (!tank.anim && game()?.game === 'tanks') renderTanks(); } });
     } else if (fresh && st.lastDrive) {
       tank.anim = true;
-      v.drive(st.lastDrive, () => { tank.anim = null; if (game()?.game === 'tanks') renderTanks(); });
+      v.drive(st.lastDrive, () => { tank.anim = v.busy() ? true : null; if (!tank.anim && game()?.game === 'tanks') renderTanks(); });
     }
     const opp = st.sides.find((s) => s !== g.you), theirs = st.lastShot?.side === opp ? st.lastShot.shells[0] : null;
     const oppTank = st.tanks.find((t) => t.side === opp);
@@ -1336,6 +1363,15 @@ export function initNewGames(c) {
     ludoPick(Number(t.dataset.ltoken));
   });
   $('#ludoInfo').addEventListener('click', (e) => {
+    const sel = e.target.closest('[data-lsel]');
+    if (sel && !sel.disabled) {
+      const g = game(), d = sel.dataset.lsel === 'both' ? 'both' : Number(sel.dataset.lsel);
+      g.ludoDie = g.ludoDie === d ? null : d;
+      // only one token can use it: just move it
+      const toks = [...new Set((g.state.options || []).filter((o) => o.die === g.ludoDie).map((o) => o.token))];
+      if (g.ludoDie != null && toks.length === 1) return ludoPick(toks[0]);
+      return renderLudo();
+    }
     const b = e.target.closest('[data-ldie]');
     if (!b) return;
     if (b.dataset.ldie === 'x') { game().ludoPickFor = null; return renderLudo(); }

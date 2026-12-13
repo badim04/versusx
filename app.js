@@ -4,6 +4,7 @@ import * as c4 from '/versusx/games/connect4/rules.js';
 import { HOWTO } from '/versusx/howto.js';
 import { icon, poster, heroArt } from '/versusx/art.js';
 import { initNewGames, NEW_RENDER, newFeed } from '/versusx/newgames.js';
+import { initDuels, DUEL_RENDER, DUELS, duelFeed } from '/versusx/duels.js';
 import { initRacing, renderRacing, racingSnap, racingFeed, racingDetail, preloadRacing } from '/versusx/racing.js';
 import { unlock as unlockAudio, sfx, say, setMood, toggle as toggleSound, prefs as soundPrefs } from '/versusx/audio.js';
 
@@ -40,14 +41,18 @@ const GAME_LIST = [
   { id: 'archery', name: 'Archery', live: true, cat: 'sports', desc: 'Read the wind, steady your aim, hit the gold.' },
   { id: 'pool', name: '8-Ball', live: true, cat: 'sports', desc: 'Pot your group, then the black. Real table physics.' },
   { id: 'hoops', name: 'Basketball', live: true, cat: 'sports', desc: '60-second shootout. Swish for 3, get on fire.' },
-  { id: 'racing', name: 'Racing', live: true, cat: 'sports', desc: 'Combat racing: 3 laps, missiles, mines, shields and nitro. First across the line wins.' },
+  { id: 'wordduel', name: 'Word Duel', live: true, cat: 'word', desc: 'Same hidden word, take turns. Right letters score, wrong ones cost. Fewest guesses wins.' },
+  { id: 'picture', name: 'Picture Guess', live: true, cat: 'word', desc: 'Two pictures make one word. First to type it wins the round.' },
+  { id: 'numduel', name: 'Number Duel', live: true, cat: 'quick', desc: 'Hide a number, coin flip, then take turns: higher or lower? First to find it wins.' },
+  { id: 'rps', name: 'Rock Paper Scissors', live: true, cat: 'quick', desc: 'Best of 5. Read your opponent, throw at the same time.' },
+  { id: 'racing', name: 'Racing', cat: 'sports', desc: 'Combat racing with missiles, mines and nitro. Being rebuilt: coming soon.' },
   { id: 'tanks', name: 'Tanks', live: true, cat: 'arcade', desc: 'Artillery duel: angle, power, wind, and big booms.' },
   { id: 'fight', name: 'Fighting', cat: 'fighting' },
 ];
 const CATS = [
   { id: 'all', name: 'All games', icon: '🎮' }, { id: 'strategy', name: 'Strategy', icon: '♟️' }, { id: 'cards', name: 'Cards', icon: '🃏' },
   { id: 'word', name: 'Word', icon: '🔤' }, { id: 'board', name: 'Board', icon: '🎲' }, { id: 'sports', name: 'Sports', icon: '🏹' },
-  { id: 'arcade', name: 'Arcade', icon: '🕹️' }, { id: 'fighting', name: 'Fighting', icon: '🥊' },
+  { id: 'quick', name: 'Quick duels', icon: '⚡' }, { id: 'arcade', name: 'Arcade', icon: '🕹️' }, { id: 'fighting', name: 'Fighting', icon: '🥊' },
 ];
 const catName = (id) => CATS.find((c) => c.id === id)?.name || id;
 
@@ -129,6 +134,26 @@ const GAME_META = {
     formats: [{ id: '2p', label: '1v1', sub: '3 laps', n: 2, opt: '3 laps' }, { id: '2q', label: 'Quick 1v1', sub: '2 laps', n: 2, opt: '2 laps' }, { id: '4p', label: '4 players', sub: '3 laps', n: 4, opt: '3 laps' }],
     friendFormat: '2p', optName: 'Laps',
   },
+  wordduel: {
+    name: 'Word Duel', bots: true,
+    sub: 'Same hidden word · guess letters in turn · wrong letters cost points · solve it early for more',
+    formats: [{ id: '3w', label: '3 words', sub: 'Quick' }, { id: '5w', label: '5 words', sub: 'Classic' }], friendFormat: '3w',
+  },
+  picture: {
+    name: 'Picture Guess', bots: true,
+    sub: 'Two pictures make one word · first right answer wins the round · wrong guesses cost 2',
+    formats: [{ id: '5r', label: '5 pictures', sub: 'Classic' }, { id: '3r', label: '3 pictures', sub: 'Quick' }], friendFormat: '5r',
+  },
+  numduel: {
+    name: 'Number Duel', bots: true,
+    sub: 'Hide a number · coin flip · take turns guessing theirs · higher or lower',
+    formats: [{ id: '100', label: '0 to 100', sub: 'Quick' }, { id: '1000', label: '0 to 1000', sub: 'Longer' }], friendFormat: '100',
+  },
+  rps: {
+    name: 'Rock Paper Scissors', bots: true,
+    sub: 'Throw at the same time · rock beats scissors beats paper beats rock · ties thrown again',
+    formats: [{ id: 'bo5', label: 'Best of 5', sub: 'First to 3' }, { id: 'bo3', label: 'Best of 3', sub: 'First to 2' }], friendFormat: 'bo5',
+  },
   blackjack: {
     name: 'Blackjack 21', bots: false,
     sub: '1v1 · closest to 21 wins · hit, stand, double, split',
@@ -193,6 +218,7 @@ const REASONS = {
   points: 'Most points after all rounds',
   checkup: 'Check up! Last card played', 'market-finished': 'Market finished: lowest card count wins',
   jackpot: 'Jackpot!', 'most-points': 'Time up: most points wins',
+  found: 'Found the number', 'both-found': 'Both found it in the same number of turns', turns: 'Turn limit reached',
   four: 'Four in a row', full: 'The board is full', resign: 'Resigned',
   checkmate: 'Checkmate', stalemate: 'Stalemate: no legal move', 'fifty-move': '50 moves without a capture or pawn move',
   insufficient: 'Not enough pieces left to checkmate', 'all-home': 'All tokens home', eight: 'Potted the 8 ball',
@@ -597,7 +623,7 @@ function renderHero() {
   if (w?.signedIn) {
     $('#hero').innerHTML = `<div class="welcome"><h1>Welcome back, <span>${esc(app.user?.name || '')}</span></h1>
       <p>Your balance</p><div class="bal">${esc(vx(w.balance))} <small class="muted">${esc(usdHint(w.balance))}</small></div>
-      <div class="row"><button class="btn" data-act="quickPlay">⚡ Quick play</button><button class="btn ghost" data-nav="wallet">Deposit</button><button class="btn ghost" data-nav="invite">🎁 Invite &amp; earn</button></div>${stats}</div>${heroArt()}`;
+      <div class="row"><button class="btn" data-nav="wallet">Deposit</button><button class="btn ghost" data-nav="invite">🎁 Invite &amp; earn</button></div>${stats}</div>${heroArt()}`;
   } else {
     $('#hero').innerHTML = `<div><h1>Play anyone.<br><span>Prove you're the best.</span></h1>
       <p>The challenge platform for head-to-head games against real people. Play ranked for free, or stake a match on your skill. Win tournaments.</p>
@@ -610,52 +636,50 @@ function renderHero() {
 }
 
 // the cover picture for a game (rendered in 3D, see covers3d.js); games without one keep the drawn poster
-const COVERS = new Set(['draft', 'connect4', 'chess', 'whot', 'jackpot', 'blackjack', 'wordhunt', 'ludo', 'archery', 'pool', 'hoops', 'racing', 'tanks']);
+const COVERS = new Set(['draft', 'connect4', 'chess', 'whot', 'jackpot', 'blackjack', 'wordhunt', 'ludo', 'archery', 'pool', 'hoops', 'racing', 'tanks', 'wordduel', 'picture', 'numduel', 'rps']);
 const cover = (id, eager = false) => (COVERS.has(id) ? `<img class="cover" src="/versusx/covers/${id}.jpg" alt="" ${eager ? '' : 'loading="lazy"'} decoding="async">` : poster(id));
 
-function tileHtml(g) {
+function tileHtml(g, { isNew = NEW_GAMES.includes(g.id) } = {}) {
   const n = app.stats?.games?.[g.id];
   const busy = n ? n.playing + n.offers : 0;
   return `<button class="tile ${g.live ? '' : 'soon'}" data-game="${g.id}" aria-label="${esc(g.name)}">
-    <span class="tp">${cover(g.id)}${g.live && busy >= 3 ? '<span class="hot">HOT</span>' : ''}</span>
+    <span class="tp">${cover(g.id)}${g.live && busy >= 3 ? '<span class="hot">HOT</span>' : g.live && isNew ? '<span class="hot new">NEW</span>' : ''}${g.live ? '' : '<span class="soonTag">Coming soon</span>'}</span>
     <b class="tName">${esc(g.name)}</b>
     <small>${g.live ? `<span class="gdot"></span><b>${n ? n.playing : 0}</b> playing${n?.offers ? ` · ${n.offers} challenges` : ''}` : 'Coming soon'}</small></button>`;
 }
 
-// The home page story: what VersusX is, in four cards. Each one takes you there.
 const TOURNEY_NEED_DEFAULT = 64; // the server says the real number (players online before tournaments open)
-function featuresHtml() {
-  const online = app.tourneys?.online ?? app.stats?.online ?? 0, need = app.tourneys?.need || TOURNEY_NEED_DEFAULT;
-  const pct = Math.min(100, Math.round((online / need) * 100));
-  const pills = [['41.6', 8, -6], ['19.2', 62, 4], ['500', 30, 0], ['168', 4, 8], ['82', 58, -4]];
-  return `<div class="features">
-    <button class="feat f1" data-act="featChallenge"><div class="fArt"><span class="fBall"></span><span class="fAim"></span><span class="fCue"></span><span class="fOrb a"></span><span class="fOrb b"></span></div>
-      <h3>Skill-based challenges</h3><p>Stake a match on your skill and win by playing better. No house to beat: just you against another player.</p><span class="fGo">Post a challenge ›</span></button>
-    <button class="feat f2" data-nav="rankings"><div class="fArt">${pills.map(([n, x, r], i) => `<span class="fPill ${n === '500' ? 'main' : ''}" style="--x:${x}%;--r:${r}deg;--d:${i * 0.6}s">You earned <b>${n} VX</b></span>`).join('')}</div>
-      <h3>Compete to earn</h3><p>Climb the rankings, win tournaments, and earn a share of every game the friends you invite play.</p><span class="fGo">See the rankings ›</span></button>
-    <button class="feat f3" data-nav="tourneys"><div class="fArt"><div class="fTrophy">🏆</div><div class="fBar"><i style="width:${pct}%"></i></div><small>${online >= need ? 'Tournaments are open now' : `${online} of ${need} players online`}</small></div>
-      <h3>Tournaments</h3><p>Knockout brackets of 4 to 16 players. The top 1, 2 or 3 share the pot, depending on how many play. Real ones open when enough players are online; practice ones anytime.</p><span class="fGo">Tournaments ›</span></button>
-    <button class="feat f4" data-act="quickPlay"><div class="fArt fTiers">${['Rookie', 'Pro', 'Master', 'Legend'].map((t, i) => `<span style="--i:${i}">${t}</span>`).join('')}</div>
-      <h3>Gaming for everyone</h3><p>From rookies to legends: ratings match you with players of your level, in every game.</p><span class="fGo">Quick play ›</span></button>
+
+// Home: the welcome, four things to do now, what's popular, what's new, and the game types.
+// Kept short on purpose: every game lives on the Games page.
+const NEW_GAMES = ['wordduel', 'picture', 'numduel', 'rps'];
+function quickActionsHtml() {
+  const st = app.stats, offers = st ? Object.values(st.games).reduce((a, g) => a + g.offers, 0) : 0;
+  const online = app.tourneys?.online ?? st?.online ?? 0, need = app.tourneys?.need || TOURNEY_NEED_DEFAULT, open = app.tourneys ? app.tourneys.open : online >= need;
+  const card = (cls, attr, icon, title, line) => `<button class="qa ${cls}" ${attr}><span class="qaIcon">${icon}</span><span class="qaText"><b>${title}</b><small>${line}</small></span><span class="qaGo">›</span></button>`;
+  return `<div class="qaRow">
+    ${card('q1', 'data-act="quickPlay"', '⚡', 'Quick play', 'A game in seconds')}
+    ${card('q2', 'data-act="featChallenge"', '🎯', 'Challenges', offers ? `<b class="live">${offers} open</b> to take` : 'Post one for any amount')}
+    ${card('q3', 'data-nav="tourneys"', '🏆', 'Tournaments', open ? '<b class="live">Open now</b>' : `Practice anytime · real at ${need} online`)}
+    ${card('q4', 'data-nav="rankings"', '📈', 'Rankings', 'See who is on top')}
   </div>`;
 }
-
-// Home: the welcome, what's popular, the story, and a few games up close. Every game lives on the Games page.
 function renderHome() {
   renderHero();
   const live = GAME_LIST.filter((g) => g.live);
   const byPlay = [...live].sort((a, b) => (app.stats?.games?.[b.id]?.playing || 0) - (app.stats?.games?.[a.id]?.playing || 0));
-  const show = ['pool', 'chess', 'whot', 'ludo'].map((id) => live.find((g) => g.id === id)).filter(Boolean);
+  const fresh = NEW_GAMES.map((id) => live.find((g) => g.id === id)).filter(Boolean);
+  const cats = CATS.filter((c) => c.id !== 'all' && GAME_LIST.some((g) => g.cat === c.id && g.live));
   $('#homeBody').innerHTML = `
-    <div class="rowHead"><h3>🔥 Popular now</h3><button class="more" data-nav="games">All games ›</button></div>
+    ${quickActionsHtml()}
+    <div class="rowHead"><h3>🔥 Popular now</h3><button class="more" data-nav="games">All ${live.length} games ›</button></div>
     <div class="rail"><button class="railBtn prev" data-rail="-1" aria-label="Back">‹</button>
       <div class="tiles" id="popRail">${byPlay.slice(0, 10).map(tileHtml).join('')}</div>
       <button class="railBtn next" data-rail="1" aria-label="More">›</button></div>
-    ${featuresHtml()}
-    <div class="rowHead"><h3>Made to be played against people</h3></div>
-    <div class="showcase">${show.map((g) => `<button class="show" data-game="${g.id}">${cover(g.id)}
-      <b>${esc(g.name.toUpperCase())}</b><p>${esc(g.desc || '')}</p><span class="fGo">Play ${esc(g.name)} ›</span></button>`).join('')}</div>
-    <div class="homeMore"><button class="btn big" data-nav="games">See all ${live.length} games</button></div>`;
+    <div class="rowHead"><h3>✨ New games</h3></div>
+    <div class="tiles grid newRail">${fresh.map((g) => tileHtml(g, { isNew: true })).join('')}</div>
+    <div class="rowHead"><h3>Browse by type</h3></div>
+    <div class="catChips">${cats.map((c) => `<button data-cat="${c.id}"><span>${c.icon}</span>${esc(c.name)}<small>${GAME_LIST.filter((g) => g.cat === c.id && g.live).length}</small></button>`).join('')}</div>`;
 }
 
 // a sliding row: one step = most of a screen of tiles; past the end it goes back to the start
@@ -835,7 +859,7 @@ function renderTourneys() {
   const chip = (attr, val, label, on) => `<button data-${attr}="${val}" class="${on ? 'on' : ''}">${label}</button>`;
   $('#tourneyPage').innerHTML = `
     <div class="tHero"><div class="tTrophy">🏆</div><div><h1>Tournaments</h1>
-      <p class="muted">Knockout brackets, one game, 1v1 matches. Win your match to go through; the champion takes the pot.</p>
+      <p class="muted">Knockout brackets of 1v1 matches in one game. Win to go through. The top 1, 2 or 3 share the pot, depending on how many play.</p>
       <div class="fBar big"><i style="width:${pct}%"></i></div>
       <small class="${T.open ? 'ok' : 'muted'}">${T.open ? `Open now: ${T.online} player${T.online === 1 ? '' : 's'} online` : `Real tournaments open at ${T.need} players online (${T.online} now). Practice tournaments are always on.`}</small></div></div>
     ${mine ? `<div class="card tMine"><div class="rowHead"><h3>${mine.practice ? 'Your practice tournament' : 'Your tournament'} · ${esc(gameName(mine.game))}</h3>
@@ -844,7 +868,7 @@ function renderTourneys() {
       ${mine.status === 'open' ? `<div class="fBar"><i style="width:${(mine.filled / mine.size) * 100}%"></i></div>` : bracketHtml(mine)}</div>` : ''}
     <div class="tCols">
       <div class="card"><h3>Open a tournament</h3>
-        <label class="fieldLabel">Game</label><div class="chipsRow">${games.map((id) => chip('tgame', id, esc(gameName(id)), id === app.tGame)).join('')}</div>
+        <label class="fieldLabel" for="tGameSel">Game</label><select class="selectBox" id="tGameSel">${games.map((id) => `<option value="${id}" ${id === app.tGame ? 'selected' : ''}>${esc(gameName(id))}</option>`).join('')}</select>
         <label class="fieldLabel">Players</label><div class="chipsRow">${(T.sizes || [4, 8]).map((n) => chip('tsize', n, `${n}`, n === app.tSize)).join('')}</div>
         <label class="fieldLabel">Entry</label><div class="chipsRow">${TOURNEY_ENTRIES.map((n) => chip('tentry', n, n ? vxWhole(n) : 'Free', n === app.tEntry)).join('')}</div>
         <p class="muted small">${app.tEntry ? `Pot ${vxWhole(app.tEntry * app.tSize)}. ${splitText(prizesFor(app.tSize))}, after the ${rakePct()}% fee.${prizesFor(app.tSize).length > 2 ? ' The semi-final losers play for third.' : ''} Leave before it starts and your entry comes back.` : 'Free: no money, just the title and your rating.'}${app.tSize & (app.tSize - 1) ? ' Some players get a bye into round 2.' : ''}</p>
@@ -1156,6 +1180,7 @@ function setLayout(game) {
   $('#whTable').classList.toggle('hidden', game !== 'wordhunt');
   $('#arTable').classList.toggle('hidden', game !== 'archery');
   for (const id of ['chess', 'ludo', 'pool', 'hoops', 'tanks', 'racing']) $(`#${id}Table`).classList.toggle('hidden', game !== id);
+  $('#duelTable').classList.toggle('hidden', !DUELS.has(game));
   $('#barTop').classList.toggle('hidden', game === 'jackpot' || game === 'racing'); // the table (or the race view) shows every seat itself
   $('.arena').classList.toggle('race', game === 'racing');
   $('.arena').classList.toggle('cards', game !== 'draft'); // only the square board needs sizing by screen height
@@ -1437,7 +1462,7 @@ function draft3d(data) {
 function render(prevBoard, move) {
   const g = app.game;
   if (!g) return;
-  const own = { blackjack: renderBJ, whot: renderWhot, jackpot: renderJackpot, connect4: renderC4, wordhunt: renderWH, archery: renderAR, racing: renderRacing, ...NEW_RENDER }[g.game];
+  const own = { blackjack: renderBJ, whot: renderWhot, jackpot: renderJackpot, connect4: renderC4, wordhunt: renderWH, archery: renderAR, racing: renderRacing, ...NEW_RENDER, ...DUEL_RENDER }[g.game];
   if (own) own();
   else renderDraughts(prevBoard, move);
   renderFeed();
@@ -1486,6 +1511,7 @@ function renderFeed() {
   const g = app.game, el = $('#feed');
   if (!g) return;
   if (g.game === 'racing') el.innerHTML = racingFeed(g);
+  else if (DUELS.has(g.game)) el.innerHTML = duelFeed(g);
   else if (NEW_RENDER[g.game]) {
     el.innerHTML = newFeed(g);
     if (g.game === 'chess') el.scrollTop = el.scrollHeight;
@@ -2001,7 +2027,10 @@ function renderBars() {
     : g.game === 'pool' ? (g.state.groups ? (g.state.groups[side] === 'solids' ? 'Solids' : 'Stripes') : 'Open table')
     : g.game === 'tanks' ? `${g.state.hp[side]} health`
     : g.game === 'racing' ? racingDetail(g, side)
-    : ['wordhunt', 'archery', 'hoops'].includes(g.game) ? `${g.state.scores[side]} pts` : `${count(side)} pieces`);
+    : ['wordhunt', 'archery', 'hoops', 'wordduel', 'picture'].includes(g.game) ? `${g.state.scores[side]} pts`
+    : g.game === 'rps' ? `${g.state.wins[side]} of ${g.state.target} won`
+    : g.game === 'numduel' ? (g.state.phase === 'pick' ? (g.state.hidden[side] ? 'Number hidden' : 'Hiding a number…') : `${g.state.guesses[side].filter((x) => x.n != null).length} guesses`)
+    : `${count(side)} pieces`);
   $('#barTop').classList.toggle('multi', opps.length > 1);
   if (opps.length > 1) {
     $('#barTop').classList.remove('turn');
@@ -2126,6 +2155,10 @@ function finalResults(g) {
     case 'hoops': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.made?.[s] ?? 0} baskets`));
     case 'ludo': return seats.map((s) => row(s, `${st.tokens[s].filter((p) => p === 56).length}/${st.tokens[s].length} home`));
     case 'tanks': return seats.map((s) => row(s, `${Math.max(0, st.hp[s])} health`));
+    case 'wordduel': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.done.filter((d) => d.by === s).length} of ${st.total} words`));
+    case 'picture': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.past.filter((p) => p.by === s).length} of ${st.rounds} pictures`));
+    case 'rps': return seats.map((s) => row(s, `${st.wins[s]} won`, st.history.map((h) => ({ rock: '✊', paper: '✋', scissors: '✌️' })[h.picks[s]]).join(' ')));
+    case 'numduel': return seats.map((s) => row(s, `${st.guesses[s].filter((x) => x.n != null).length} guesses`, s === g.you ? `Your number: ${st.mine}` : `Their number: ${st.theirs ?? '?'}`));
     case 'pool': return seats.map((s) => {
       const grp = st.groups?.[s], left = grp ? st.balls.filter((b) => (grp === 'solids' ? b.n >= 1 && b.n <= 7 : b.n >= 9)).length : null;
       return row(s, grp ? `${7 - left}/7 potted` : 'open table', grp ? (grp === 'solids' ? 'Solids' : 'Stripes') : '');
@@ -2228,7 +2261,7 @@ function renderLeaderboard(msg) {
     </tr>`).join('');
   openModal('leaderboard', `
     <h2>🏆 ${esc(meta(msg.game).name)}</h2>
-    <div class="chipsRow lbGames">${GAME_LIST.filter((g) => g.live).map((g) => `<button data-lb="${g.id}" class="${g.id === msg.game ? 'on' : ''}">${esc(g.name)}</button>`).join('')}</div>
+    <select class="selectBox lbGames" id="lbSel" aria-label="Game">${GAME_LIST.filter((g) => g.live).map((g) => `<option value="${g.id}" ${g.id === msg.game ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
     <p class="muted">Ranked ladder. ? = still settling (few games).</p>
     ${msg.rows.length ? `<table><tr><th>#</th><th>Player</th><th class="num">Rating</th><th class="num">W/L/D</th><th></th></tr>${rows}</table>`
       : '<p class="muted">No ranked games yet. Be the first.</p>'}
@@ -2312,12 +2345,7 @@ function renderProfile(msg) {
       <div><small>Biggest win</small><b>${esc(vx(mny.biggest || 0))}</b></div>
       <div><small>Overall</small><b class="${(mny.net || 0) >= 0 ? 'win' : 'loss'}">${(mny.net || 0) >= 0 ? '+' : '−'}${esc(vx(Math.abs(mny.net || 0)))}</b></div>
     </div>
-    <div class="refCard">
-      <div class="refCardTop"><b>🎁 Invite & earn</b><span class="tag">${esc(ref?.tier?.name || 'Bronze')}</span></div>
-      <div class="refStats small3"><div><b>${ref?.joined ?? 0}</b><small>joined</small></div><div><b>${ref?.active ?? 0}</b><small>playing for stakes</small></div><div><b>${esc(vx(ref?.earned || 0))}</b><small>earned</small></div></div>
-      <div class="row"><button class="btn" data-nav="invite">Share my link</button></div>
-      ${refTypesHtml(ref)}
-    </div>` : ''}
+    <button class="refLine" data-nav="invite"><span>🎁</span><span><b>Invite &amp; earn</b><small>${ref?.joined ?? 0} joined · ${esc(vx(ref?.earned || 0))} earned · ${esc(ref?.tier?.name || 'Bronze')}</small></span><span class="qaGo">›</span></button>` : ''}
     <h3>Ratings</h3>
     ${played.length ? `<div class="list">${played.map(([g, r]) => `<div class="item"><span>${icon(g, 20)} ${esc(meta(g).name)}</span>
       <b>${r.rating}${r.provisional ? '?' : ''}</b><span class="muted">${r.wins}W ${r.losses}L ${r.draws}D</span></div>`).join('')}</div>`
@@ -3087,6 +3115,9 @@ function drawCard() {
     });
     return c;
   }
+  if (['wordduel', 'picture'].includes(g.game)) return bigText(`${g.state.scores[g.you]} : ${g.state.scores[opp1]}`, 'points');
+  if (g.game === 'rps') return bigText(`${g.state.wins[g.you]} : ${g.state.wins[opp1]}`, 'throws won');
+  if (g.game === 'numduel') return bigText(`${g.state.theirs ?? '?'}`, 'their number');
   if (g.game === 'wordhunt' || g.game === 'archery') return bigText(`${g.state.scores[g.you]} : ${g.state.scores[opp1]}`, 'points');
   if (g.game === 'jackpot') return bigText(`Team ${g.state.team}`, g.result?.reason === 'jackpot' ? 'JACKPOT!' : 'final score');
   if (g.game === 'whot') {
@@ -4191,6 +4222,11 @@ addEventListener('popstate', (e) => {
   else if (app.screen !== 'home') show('home');
 });
 
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'tGameSel') { app.tGame = e.target.value; renderTourneys(); }
+  if (e.target.id === 'lbSel') send({ type: 'leaderboard', game: e.target.value });
+});
+initDuels({ app, send, esc, sound, toast, nameOf, bigPop, renderBars: () => renderBars(), renderPot: () => renderPot() });
 initRacing({
   app, send, esc, sound, toast, nameOf,
   renderBars: () => renderBars(), renderPot: () => renderPot(), renderFeed: () => renderFeed(),

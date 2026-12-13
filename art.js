@@ -24,6 +24,14 @@ const ICONS = {
   tanks: `<rect x="5" y="22" width="30" height="10" rx="5" fill="#3d4a2a"/><rect x="9" y="15" width="18" height="9" rx="3" fill="#6b7f3c"/><rect x="25" y="17" width="12" height="3" fill="#6b7f3c"/><circle cx="11" cy="27" r="2" fill="#a3b47a"/><circle cx="20" cy="27" r="2" fill="#a3b47a"/><circle cx="29" cy="27" r="2" fill="#a3b47a"/>`,
   hoops: `<circle cx="20" cy="20" r="16" fill="#f27a1a"/><path d="M4 20h32M20 4v32M8 9c6 5 6 17 0 22M32 9c-6 5-6 17 0 22" stroke="#4a2205" stroke-width="1.8" fill="none"/>`,
   racing: `<path d="M8 6v30" stroke="#ddd" stroke-width="2.5"/><rect x="9" y="6" width="24" height="16" fill="#fff"/><path d="M9 6h6v4H9zM21 6h6v4h-6zM15 10h6v4h-6zM27 10h6v4h-6zM9 14h6v4H9zM21 14h6v4h-6zM15 18h6v4h-6zM27 18h6v4h-6z" fill="#111"/>`,
+  wordduel: `<rect x="3" y="11" width="10" height="18" rx="3" fill="#c8ff3d"/><rect x="15" y="11" width="10" height="18" rx="3" fill="#fdf3d6"/><rect x="27" y="11" width="10" height="18" rx="3" fill="#fdf3d6"/>
+    <text x="8" y="24" font-size="10" font-weight="900" text-anchor="middle" ${F} fill="#1f3a12">W</text><path d="M18 26h4M30 26h4" stroke="#1f3a12" stroke-width="2"/>`,
+  picture: `<rect x="3" y="7" width="15" height="19" rx="3" fill="#7cc4ff" transform="rotate(-6 10 16)"/><circle cx="10" cy="15" r="4.5" fill="#ffd34d"/><rect x="22" y="9" width="15" height="19" rx="3" fill="#ffd6e6" transform="rotate(6 30 18)"/>
+    <circle cx="29.5" cy="18" r="4" fill="#ff7aa8"/><path d="M17 31h6M20 28v6" stroke="#c8ff3d" stroke-width="2.4"/>`,
+  numduel: `<rect x="3" y="9" width="17" height="17" rx="4" fill="#1475e1"/><text x="11.5" y="21.5" font-size="9" font-weight="900" text-anchor="middle" ${F} fill="#fff">42</text>
+    <rect x="20" y="14" width="17" height="17" rx="4" fill="#c8ff3d"/><text x="28.5" y="27" font-size="11" font-weight="900" text-anchor="middle" ${F} fill="#0b1a24">?</text>`,
+  rps: `<circle cx="11" cy="14" r="8" fill="#ff5c7a"/><circle cx="29" cy="14" r="8" fill="#1475e1"/><circle cx="20" cy="29" r="8" fill="#c8ff3d"/>
+    <text x="11" y="17.5" font-size="9" text-anchor="middle">✊</text><text x="29" y="17.5" font-size="9" text-anchor="middle">✋</text><text x="20" y="32.5" font-size="9" text-anchor="middle">✌️</text>`,
   fight: `<path d="M9 16c0-5 4-8 9-8h7c5 0 7 4 7 8v6c0 6-4 10-10 10h-4c-5 0-9-4-9-9z" fill="#e3262e"/><path d="M13 16h16" stroke="#8f1218" stroke-width="2"/><rect x="11" y="30" width="16" height="6" rx="2" fill="#f4f4f4"/>`,
 };
 export const icon = (id, size = 40) =>
@@ -178,7 +186,7 @@ function tankArt(x, y, col, ang) {
 const NAMES = {
   draft: 'DRAUGHTS', connect4: '4 IN A ROW', whot: 'WHOT!', jackpot: 'JACKPOT', blackjack: 'BLACKJACK',
   wordhunt: 'WORD HUNT', archery: 'ARCHERY', chess: 'CHESS', ludo: 'LUDO', pool: '8-BALL', tanks: 'TANKS',
-  hoops: 'BASKETBALL', racing: 'RACING', fight: 'FIGHTING',
+  hoops: 'BASKETBALL', racing: 'RACING', fight: 'FIGHTING', wordduel: 'WORD DUEL', picture: 'PICTURE GUESS', numduel: 'NUMBER DUEL', rps: 'ROCK PAPER SCISSORS',
 };
 
 export function poster(id) {

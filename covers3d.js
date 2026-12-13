@@ -184,6 +184,64 @@ const SCENES = {
     s.userData.floor = '#3a2c1c';
     return { cam: [[-0.6, 1.5, 4.2], [0.35, 0.75, 0]] };
   },
+  // a face for a block or badge: a colour, and a word or picture in the middle
+  wordduel(s) {
+    const tile = (ch, col, ink = '#1f2a12') => {
+      const face = canvasTexture(256, 256, (x, w, h) => { x.fillStyle = col; x.fillRect(0, 0, w, h); if (ch) { x.fillStyle = ink; x.font = '900 170px Inter, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ch, w / 2, h / 2 + 10); } });
+      const side = phys({ color: col, roughness: 0.35 });
+      return mesh(roundedBox(0.72, 0.09), [side, side, side, side, phys({ map: face, roughness: 0.35 }), side]);
+    };
+    [['W', '#c8ff3d'], ['O', '#fdf3d6'], ['?', '#fdf3d6'], ['D', '#c8ff3d']].forEach(([c, col], i) => {
+      const t = tile(c, col); t.position.set(-1.2 + i * 0.8, 0.36 + (i === 2 ? 0.12 : 0), 0); t.rotation.set(-0.05, (i - 1.5) * 0.08, (i - 1.5) * -0.03); s.add(t);
+    });
+    const x = tile('✕', '#ff5c7a', '#fff'); x.position.set(0.9, 0.3, 1.0); x.scale.setScalar(0.6); x.rotation.set(-0.3, 0.5, 0.1); s.add(x);
+    const r = tile('E', '#c8ff3d'); r.position.set(-1.0, 0.3, 1.0); r.scale.setScalar(0.6); r.rotation.set(-0.3, -0.4, -0.1); s.add(r);
+    s.userData.floor = '#1a2a4a';
+    return { cam: [[0.6, 1.7, 3.6], [0, 0.35, 0.2]] };
+  },
+  picture(s) {
+    const pic = (emoji, col) => canvasTexture(512, 512, (x, w, h) => { x.fillStyle = col; x.fillRect(0, 0, w, h); x.font = '330px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(emoji, w / 2, h / 2 + 20); });
+    const card = (emoji, col, px, rz) => {
+      const g = new THREE.Group();
+      g.add(mesh(new THREE.BoxGeometry(1.25, 1.45, 0.04), phys({ color: '#f7f3ea', roughness: 0.6 })));
+      g.add(mesh(new THREE.PlaneGeometry(1.08, 1.08), new THREE.MeshStandardMaterial({ map: pic(emoji, col), roughness: 0.5 }), { p: { y: 0.1, z: 0.022 } }));
+      g.position.set(px, 0.9, 0); g.rotation.set(-0.12, 0, rz); s.add(g);
+    };
+    card('☀️', '#7cc4ff', -0.85, 0.12);
+    card('🌸', '#ffd6e6', 0.75, -0.1);
+    const plus = new THREE.MeshStandardMaterial({ color: '#c8ff3d', emissive: '#4c6b00', roughness: 0.4 });
+    s.add(mesh(new THREE.BoxGeometry(0.34, 0.09, 0.09), plus, { p: { x: -0.05, y: 0.95, z: 0.25 } }), mesh(new THREE.BoxGeometry(0.09, 0.34, 0.09), plus, { p: { x: -0.05, y: 0.95, z: 0.25 } }));
+    s.userData.floor = '#24304e';
+    return { cam: [[0.2, 1.3, 4.0], [0, 0.85, 0]] };
+  },
+  numduel(s) {
+    const block = (txt, col, ink) => {
+      const face = canvasTexture(256, 256, (x, w, h) => { x.fillStyle = col; x.fillRect(0, 0, w, h); x.fillStyle = ink; x.font = `900 ${txt.length > 2 ? 110 : 150}px Inter, Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, w / 2, h / 2 + 8); });
+      const side = phys({ color: col, roughness: 0.3 });
+      return mesh(roundedBox(0.8, 0.12), [side, side, side, side, phys({ map: face, roughness: 0.3 }), side]);
+    };
+    const a = block('42', '#1475e1', '#fff'); a.position.set(-0.75, 0.4, 0); a.rotation.y = 0.25; s.add(a);
+    const b = block('?', '#c8ff3d', '#0b1a24'); b.position.set(0.45, 0.4, -0.3); b.rotation.y = -0.3; s.add(b);
+    const c = block('100', '#fdf3d6', '#0b1a24'); c.position.set(-0.1, 1.2, -0.15); c.rotation.set(0, 0.05, 0.08); c.scale.setScalar(0.85); s.add(c);
+    const coin = mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.07, 48), phys({ color: '#f2b705', metalness: 0.25, roughness: 0.3, emissive: '#5a3c00' }), { p: { x: 1.15, y: 0.75, z: 0.5 }, r: [1.25, 0, 0.35] });
+    s.add(coin);
+    s.userData.floor = '#1a2a4a';
+    return { cam: [[0.5, 1.6, 3.8], [0.1, 0.65, 0]] };
+  },
+  rps(s) {
+    const badge = (emoji, col) => {
+      const face = canvasTexture(512, 512, (x, w, h) => { x.fillStyle = col; x.beginPath(); x.arc(w / 2, h / 2, w / 2, 0, 7); x.fill(); x.translate(w / 2, h / 2); x.rotate(-Math.PI / 2); x.translate(-w / 2, -h / 2); x.font = '300px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(emoji, w / 2, h / 2 + 20); });
+      const rim = phys({ color: col, roughness: 0.3 });
+      const m = mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.14, 64), [rim, phys({ map: face, roughness: 0.3 }), rim]);
+      m.rotation.x = Math.PI / 2;
+      const g = new THREE.Group(); g.add(m); return g;
+    };
+    [['✊', '#ff5c7a', -1.35, 0.18], ['✋', '#1475e1', 0, 0], ['✌️', '#c8ff3d', 1.35, -0.18]].forEach(([e, col, x, r]) => {
+      const b = badge(e, col); b.position.set(x, 0.75 + (x ? 0 : 0.18), x ? 0 : 0.2); b.rotation.set(0, -x * 0.25, r); s.add(b);
+    });
+    s.userData.floor = '#22264a';
+    return { cam: [[0, 1.2, 4.6], [0, 0.8, 0]] };
+  },
   racing(s) {
     const body = phys({ color: '#1b2a4a', metalness: 0.6, roughness: 0.25, clearcoat: 1 }), glow = new THREE.MeshBasicMaterial({ color: '#4ab3ff' });
     const car = new THREE.Group();

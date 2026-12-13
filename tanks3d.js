@@ -304,6 +304,25 @@ export async function createTanks3d(host) {
   }
 
   // ---------- playing a shot: turn the barrel, fire, fly, blast, settle ----------
+  // Shots and drives play one after another: one that arrives while another is still on screen waits for
+  // it (the other player can fire before your shell has landed), so nothing is cut off half way.
+  const queue = [];
+  let lastFrame = performance.now();
+  function endAnim(a) {
+    if (anim === a) anim = null;
+    const next = queue.shift();
+    if (next) next(); // start the next one first, so busy() stays true while it plays
+    a.done?.();
+  }
+  // if the screen stops drawing (phone locked, app in the background) the game must not wait for it:
+  // jump to the end, but only when frames really stopped (a slow phone just takes longer)
+  function watchdog(a) {
+    setTimeout(function check() {
+      if (anim !== a) return;
+      if (performance.now() - lastFrame > 800) finishNow(a);
+      else setTimeout(check, 500);
+    }, 1500);
+  }
   function playShot(shot, after, { onImpact, done }) {
     const paths = shot.shells.map((s) => fly(shot.before.terrain, shot.before.tanks, shot.x0, shot.y0, s.vx, s.vy, shot.wind, { from: shot.side }).path);
     const longest = Math.max(...paths.map((p) => p.length));
@@ -314,8 +333,7 @@ export async function createTanks3d(host) {
     for (const t of shot.before.tanks) if (tanks[t.side]) placeTank(tanks[t.side], t.side, t.x, t.y, shot.before.terrain);
     dots.visible = false;
     const a = anim = { t: 0, phase: 'turn', paths, longest, target, start, radius, shot, after, onImpact, done, impact: 0 };
-    // if the screen stops drawing (phone locked, app in the background) the game must not wait for it
-    setTimeout(() => { if (anim === a) finishNow(a); }, 2600 + (longest / 60) * 1000);
+    watchdog(a);
   }
   // jump to the end of a shot or drive: the new ground, the tanks in place, nothing in the air
   function finishNow(a) {
@@ -323,7 +341,7 @@ export async function createTanks3d(host) {
     if (a.phase && a.phase !== 'boom') { a.onImpact?.(); }
     anim = null;
     sync();
-    a.done?.();
+    endAnim(a);
   }
 
   function stepShot(a, dt) {
@@ -382,17 +400,14 @@ export async function createTanks3d(host) {
       const af = a.after.tanks.find((x) => x.side === b.side) || b;
       if (tanks[b.side]) placeTank(tanks[b.side], b.side, af.x, b.y + (af.y - b.y) * e, a.after.terrain);
     }
-    if (a.t - a.impact > 1.4) {
-      anim = null;
-      a.done?.();
-    }
+    if (a.t - a.impact > 1.4) endAnim(a);
   }
 
   // driving: roll along the ground to the new place, kicking up dust
   function playDrive(d, done) {
     dots.visible = false;
     const a = anim = { drive: d, t: 0, done };
-    setTimeout(() => { if (anim === a) finishNow(a); }, 2000);
+    watchdog(a);
   }
   function stepDrive(a, dt) {
     a.t += dt;
@@ -400,11 +415,12 @@ export async function createTanks3d(host) {
     const px = d.from + (d.to - d.from) * e, py = groundAt(view.terrain, px);
     if (tanks[d.side]) placeTank(tanks[d.side], d.side, px, py, view.terrain);
     if (Math.random() < 0.6) puff(to3(px - Math.sign(d.to - d.from) * 18, py + 2, 0.3), { color: '#b89a72', size: 0.18, grow: 2.5, life: 0.7, v: [-Math.sign(d.to - d.from) * 0.6, 0.3, 0.2], opacity: 0.6 });
-    if (k >= 1 && a.t > 0.9) { anim = null; a.done?.(); }
+    if (k >= 1 && a.t > 0.9) endAnim(a);
   }
 
   // ---------- every frame ----------
   st.frame((dt, now) => {
+    lastFrame = performance.now();
     if (anim?.phase) stepShot(anim, dt);
     else if (anim?.drive) stepDrive(anim, dt);
     // barrels: each tank points where it aims (yours follows your finger), with a kick when it fires
@@ -459,8 +475,8 @@ export async function createTanks3d(host) {
     set(v) { view = { ...view, ...v, aim: { ...view.aim, ...(v.aim || {}) } }; sync(); },
     guide(g) { view.guide = g; if (!anim) showGuide(g); },
     aim(side, angle) { view.aim[side] = angle; },
-    shot(shot, after, cbs) { playShot(shot, after, cbs); },
-    drive(d, done) { playDrive(d, done); },
+    shot(shot, after, cbs) { if (anim) queue.push(() => playShot(shot, after, cbs)); else playShot(shot, after, cbs); },
+    drive(d, done) { if (anim) queue.push(() => playDrive(d, done)); else playDrive(d, done); },
     busy: () => !!anim,
     fieldAt,
     H,

@@ -550,4 +550,73 @@ const racingH = {
   ],
 };
 
-export const HOWTO = { draft: draughts, connect4, whot, jackpot, blackjack, wordhunt, archery, chess, ludo, pool, hoops: hoopsH, tanks: tanksH, racing: racingH };
+// ---------- the quick duels ----------
+const QB = '#1a2747';
+const tile = (x, y, ch, bg = '#fdf3d6', fg = '#1f3a12', anim = '') => `<g transform="translate(${x},${y})">${anim}<rect x="-16" y="-20" width="32" height="40" rx="6" fill="${bg}"/>${label(0, 8, ch, fg, 20)}</g>`;
+const emo = (x, y, e, size = 46, anim = '') => `<text x="${x}" y="${y}" text-anchor="middle" font-size="${size}" ${anim ? 'opacity="0"' : ''}>${anim}${e}</text>`;
+
+const wordduelH = {
+  slides: [
+    { title: 'One hidden word', text: 'You both see the same blanks and a clue (Animal, Food, Country…). Take turns.',
+      art: svg(QB, `${badge(160, 34, 'Clue: Animal', '#1475e1', '#fff')}${[0, 1, 2, 3, 4].map((i) => tile(80 + i * 40, 110, '')).join('')}`) },
+    { title: 'Guess letters', text: 'A right letter scores 10 for each time it appears, and you go again. A wrong letter costs 5 and passes the turn.',
+      art: svg(QB, `${[['T', 1], ['', 0], ['G', 1], ['E', 1], ['', 0]].map(([c, on], i) => tile(80 + i * 40, 90, c, on ? '#c8ff3d' : '#fdf3d6')).join('')}
+        ${badge(105, 160, 'E  +10', '#00b64f', '#fff', appear(0.2, 3))}${badge(220, 160, 'Z  −5', '#ff5c7a', '#fff', appear(0.5, 3))}`) },
+    { title: 'Solve it early', text: 'Know the word? Solve it: +30, and +5 for every letter still hidden. The fewer guesses, the more you score. A wrong solve costs 15.',
+      art: svg(QB, `${['T', 'I', 'G', 'E', 'R'].map((c, i) => tile(80 + i * 40, 90, c, '#c8ff3d')).join('')}${badge(160, 160, 'TIGER!  +40', '#c8ff3d', '#16264a', appear(0.3, 3))}`) },
+  ],
+  rules: [
+    { h: 'Turns', items: ['The same word for both players, with a clue. On your turn: pick a letter, or solve the whole word.', 'A right letter keeps your turn; a wrong letter or a wrong solve passes it. 25 seconds a turn: out of time, the turn passes (no points lost).'] },
+    { h: 'Points', items: ['Right letter: +10 for each time it is in the word.', 'Wrong letter: −5.', 'Solve: +30, plus 5 for every letter still hidden. Finding the last letter counts as solving (+30).', 'Wrong solve: −15.'] },
+    { h: 'Winning', items: ['3 words (or 5). Who starts changes each word. Most points at the end wins; level is a draw.'] },
+  ],
+};
+
+const pictureH = {
+  slides: [
+    { title: 'Pictures make a word', text: 'Two pictures, one word: sun + flower = SUNFLOWER. You both see the same pictures at the same time.',
+      art: svg(QB, `${emo(90, 115, '☀️')}${label(160, 108, '+', '#c8ff3d', 34)}${emo(230, 115, '🌸')}${badge(160, 170, 'SUNFLOWER', '#c8ff3d', '#16264a', appear(0.45, 3.4))}`) },
+    { title: 'Type it first', text: 'The first right answer wins the round: 10 points, 15 if inside 10 seconds. Spaces and capitals don\'t matter.',
+      art: svg(QB, `${emo(90, 100, '🌧️', 40)}${label(160, 94, '+', '#c8ff3d', 30)}${emo(230, 100, '🎀', 40)}<rect x="60" y="130" width="200" height="34" rx="10" fill="#0f212e" stroke="#2f4553"/>${label(160, 153, 'rainbow', '#fff', 15)}${badge(160, 30, '+15  fast!', '#00b64f', '#fff', appear(0.5, 3))}`) },
+    { title: 'Wrong guesses cost', text: 'Each wrong guess costs 2 points, so don\'t just spam. Stuck? Give up the picture and wait for the next.',
+      art: svg(QB, `${emo(90, 100, '🔥', 40)}${label(160, 94, '+', '#c8ff3d', 30)}${emo(230, 100, '🪰', 40)}${badge(110, 160, '✗ fireman  −2', '#ff5c7a', '#fff', appear(0.2, 3))}${badge(230, 160, 'firefly ✔', '#00b64f', '#fff', appear(0.6, 3))}`) },
+  ],
+  rules: [
+    { h: 'Rounds', items: ['5 pictures (or 3). Both players get the same pictures at the same moment. 40 seconds a picture.', 'The word\'s length and first letter are shown from the start.'] },
+    { h: 'Points', items: ['First right answer: +10, or +15 inside 10 seconds. That ends the round for both.', 'Each wrong guess: −2 (12 guesses at most per picture).', 'Nobody gets it in time: no points, and the answer is shown.'] },
+    { h: 'Winning', items: ['Most points after the last picture wins; level is a draw.'] },
+  ],
+};
+
+const numduelH = {
+  slides: [
+    { title: 'Hide a number', text: 'Both players secretly pick a whole number: 0 to 100 (or 0 to 1000). Both ends count.',
+      art: svg(QB, `${badge(100, 100, 'You: 42', '#1475e1', '#fff')}${badge(220, 100, 'Them: ?', '#2f4553', '#fff')}`) },
+    { title: 'Coin flip', text: 'A coin flip decides who guesses first. Then you take turns.',
+      art: svg(QB, `${emo(160, 120, '🪙', 70)}<g>${an('opacity', '0;0;1;1', '0;.5;.55;1', 3)}${label(160, 175, 'You go first!', '#c8ff3d', 16)}</g>`) },
+    { title: 'Higher or lower', text: 'Each guess at their number tells you higher or lower. Close in and find it before they find yours.',
+      art: svg(QB, `<rect x="40" y="90" width="240" height="14" rx="7" fill="#2f4553"/><rect x="150" y="90" width="60" height="14" rx="7" fill="#c8ff3d"/>
+        ${badge(90, 60, '50 ⬆ higher', '#1475e1', '#fff', appear(0.1, 3.5))}${badge(240, 60, '80 ⬇ lower', '#1475e1', '#fff', appear(0.4, 3.5))}${badge(180, 150, '67 🎯', '#00b64f', '#fff', appear(0.7, 3.5))}`) },
+  ],
+  rules: [
+    { h: 'Start', items: ['Both hide a number at the same time (out of time: one is picked for you at random). A coin flip decides who guesses first.'] },
+    { h: 'Turns', items: ['Take turns guessing the other player\'s number. Each guess is answered higher, lower, or found. 20 seconds a turn: out of time, that guess is lost.'] },
+    { h: 'Winning', items: ['First to find the other number wins.', 'Fair turns: if the player who went first finds it, the other still gets that turn. If they find theirs too, it\'s a draw.'] },
+  ],
+};
+
+const rpsH = {
+  slides: [
+    { title: 'Throw at the same time', text: 'Pick rock, paper or scissors. Your throw stays hidden until both of you have thrown.',
+      art: svg(QB, `${emo(90, 120, '✊', 60)}${label(160, 112, 'VS', '#c8ff3d', 22)}${emo(230, 120, '✌️', 60)}`) },
+    { title: 'Who wins', text: 'Rock beats scissors. Scissors beats paper. Paper beats rock. The same throw is a tie: throw again.',
+      art: svg(QB, `${emo(70, 90, '✊', 40)}${label(110, 84, '>', '#fff', 20)}${emo(150, 90, '✌️', 40)}${label(190, 84, '>', '#fff', 20)}${emo(230, 90, '✋', 40)}${label(268, 84, '>', '#fff', 20)}${emo(300, 90, '✊', 30)}
+        ${badge(160, 160, 'First to 3 wins', '#c8ff3d', '#16264a')}`) },
+  ],
+  rules: [
+    { h: 'Throws', items: ['Both players throw at the same time; nobody sees the other throw until both are in. 12 seconds a throw: out of time, a throw is made for you at random.', 'Rock beats scissors, scissors beats paper, paper beats rock. A tie doesn\'t count: throw again.'] },
+    { h: 'Winning', items: ['Best of 5: first to 3 throws won. Best of 3: first to 2.'] },
+  ],
+};
+
+export const HOWTO = { draft: draughts, connect4, whot, jackpot, blackjack, wordhunt, archery, chess, ludo, pool, hoops: hoopsH, tanks: tanksH, racing: racingH, wordduel: wordduelH, picture: pictureH, numduel: numduelH, rps: rpsH };

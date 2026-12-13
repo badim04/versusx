@@ -81,24 +81,24 @@ export async function createLudo(host, { svg, onRoll, onToken } = {}) {
     geo.computeVertexNormals();
     return geo;
   }
-  // two dice side by side in front of the board
+  // two dice in the middle of the board (like the Ludo apps): thrown in from the front, they land on the centre
   const faceMats = FACES.map((n) => pipTex(n));
-  const dieGeo = roundedBox(1.3, 0.2);
+  const dieGeo = roundedBox(1.08, 0.17);
   const REST = 0.05; // resting height of a die's centre
   const dice = [-1, 1].map((sx) => {
     const d = new THREE.Mesh(dieGeo, faceMats.map((map) => new THREE.MeshPhysicalMaterial({ map, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.25 })));
     d.castShadow = true;
-    d.userData = { home: P(7.5 + sx * 1.0, 16.8, 0), face: 1, roll: null, yaw: (Math.random() - 0.5) * 0.6 };
+    d.userData = { home: P(7.5 + sx * 0.66, 7.5, 0), face: 1, roll: null, yaw: (Math.random() - 0.5) * 0.6 };
     d.position.copy(d.userData.home).setY(REST);
     scene.add(d);
     return d;
   });
   const restQ = (d) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), d.userData.yaw).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...UP[d.userData.face])));
-  const DIE_AT = P(7.5, 16.8, 0.0);
-  const dieGlow = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.06, 64), neon('#ffffff'));
-  dieGlow.rotation.x = -Math.PI / 2; dieGlow.position.copy(DIE_AT).setY(-0.6); dieGlow.scale.set(1.25, 0.8, 1);
+  const DIE_AT = P(7.5, 7.5, 0.0);
+  const dieGlow = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.62, 64), neon('#ffffff'));
+  dieGlow.rotation.x = -Math.PI / 2; dieGlow.position.copy(DIE_AT).setY(0.02);
   scene.add(dieGlow);
-  const dieTap = new THREE.Mesh(new THREE.BoxGeometry(5, 2.4, 2.8), new THREE.MeshBasicMaterial({ visible: false }));
+  const dieTap = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.4, 3.4), new THREE.MeshBasicMaterial({ visible: false }));
   dieTap.position.copy(DIE_AT);
   scene.add(dieTap);
   const sparks = makeSparks(scene);
@@ -149,10 +149,10 @@ export async function createLudo(host, { svg, onRoll, onToken } = {}) {
   function fitCamera() {
     const aspect = camera.aspect || 1;
     const vf = (camera.fov * Math.PI) / 360, hf = Math.atan(Math.tan(vf) * aspect);
-    const d = Math.max(9.4 / Math.tan(hf), 10.6 / Math.tan(vf)) * 1.0;
+    const d = Math.max(8.9 / Math.tan(hf), 9.4 / Math.tan(vf)) * 1.0;
     const tilt = 1.12;
-    camera.position.set(0, Math.sin(tilt) * d, Math.cos(tilt) * d + 1.4);
-    camera.lookAt(0, -0.4, 1.6);
+    camera.position.set(0, Math.sin(tilt) * d, Math.cos(tilt) * d + 0.6);
+    camera.lookAt(0, -0.4, 0.7);
   }
   st.onFit = fitCamera;
   fitCamera();
