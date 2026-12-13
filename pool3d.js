@@ -72,7 +72,7 @@ export async function createPool3d(host) {
     for (let i = 0; i < 60000; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,40' : '255,255,255'},${Math.random() * 0.05})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
     x.save(); x.translate(w / 2, h / 2); x.rotate(-Math.PI / 2);
     x.font = '900 150px Inter, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.strokeStyle = 'rgba(10,30,60,.32)'; x.lineWidth = 8; x.strokeText('VERSUSX', 0, 0);
+    x.strokeStyle = 'rgba(10,30,60,.32)'; x.lineWidth = 8; x.strokeText('CANTBEATME', 0, 0);
     x.restore();
     x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, h * 0.75); x.lineTo(w, h * 0.75); x.stroke(); // head string
     x.fillStyle = 'rgba(255,255,255,.4)'; x.beginPath(); x.arc(w / 2, h * 0.28, 6, 0, 7); x.fill(); // foot spot

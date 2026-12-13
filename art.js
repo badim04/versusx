@@ -196,7 +196,7 @@ export function poster(id) {
     <rect y="236" width="240" height="84" fill="url(#band${k})"/>
     <text x="120" y="292" text-anchor="middle" font-size="${long ? 24 : 30}" font-weight="900" font-family="Inter,system-ui,sans-serif" fill="#fff"
       ${long ? 'textLength="206" lengthAdjust="spacingAndGlyphs"' : ''} stroke="rgba(0,0,0,.45)" stroke-width="3" paint-order="stroke">${name}</text>
-    <text x="120" y="309" text-anchor="middle" font-size="8.5" font-weight="700" letter-spacing="2.5" font-family="Inter,sans-serif" fill="rgba(255,255,255,.75)">VERSUSX</text></g></svg>`;
+    <text x="120" y="309" text-anchor="middle" font-size="8.5" font-weight="700" letter-spacing="2.5" font-family="Inter,sans-serif" fill="rgba(255,255,255,.75)">CANTBEATME</text></g></svg>`;
 }
 
 const piece = (cx, cy, light, king) => `<g transform="translate(${cx},${cy})">

@@ -574,15 +574,18 @@ const wordduelH = {
 
 const pictureH = {
   slides: [
-    { title: 'Pictures make a word', text: 'Two pictures, one word: sun + flower = SUNFLOWER. You both see the same pictures at the same time.',
+    { title: 'Read the picture', text: 'We drop a picture puzzle. SON written on rising steps = STEP SON. MIND over a line over MATTER = MIND OVER MATTER.',
+      art: svg(QB, `<rect x="60" y="20" width="200" height="125" rx="12" fill="#fdfaf2"/><rect x="85" y="110" width="40" height="30" fill="#cfd8e3"/><rect x="125" y="88" width="40" height="52" fill="#b8c6d6"/><rect x="165" y="66" width="40" height="74" fill="#a2b4c8"/>
+        ${label(105, 104, 'S', '#16202b', 22)}${label(145, 82, 'O', '#16202b', 22)}${label(185, 60, 'N', '#16202b', 22)}${badge(160, 175, 'STEP SON', '#c8ff3d', '#16264a', appear(0.45, 3.4))}`) },
+    { title: 'Emoji pairs too', text: 'Some rounds are two pictures that make one word: sun + flower = SUNFLOWER.',
       art: svg(QB, `${emo(90, 115, '☀️')}${label(160, 108, '+', '#c8ff3d', 34)}${emo(230, 115, '🌸')}${badge(160, 170, 'SUNFLOWER', '#c8ff3d', '#16264a', appear(0.45, 3.4))}`) },
-    { title: 'Type it first', text: 'The first right answer wins the round: 10 points, 15 if inside 10 seconds. Spaces and capitals don\'t matter.',
+    { title: 'Type it first', text: 'The first right answer wins the round: 10 points, 15 if inside 10 seconds. Spaces, capitals and a small typo don\'t matter.',
       art: svg(QB, `${emo(90, 100, '🌧️', 40)}${label(160, 94, '+', '#c8ff3d', 30)}${emo(230, 100, '🎀', 40)}<rect x="60" y="130" width="200" height="34" rx="10" fill="#0f212e" stroke="#2f4553"/>${label(160, 153, 'rainbow', '#fff', 15)}${badge(160, 30, '+15  fast!', '#00b64f', '#fff', appear(0.5, 3))}`) },
     { title: 'Wrong guesses cost', text: 'Each wrong guess costs 2 points, so don\'t just spam. Stuck? Give up the picture and wait for the next.',
       art: svg(QB, `${emo(90, 100, '🔥', 40)}${label(160, 94, '+', '#c8ff3d', 30)}${emo(230, 100, '🪰', 40)}${badge(110, 160, '✗ fireman  −2', '#ff5c7a', '#fff', appear(0.2, 3))}${badge(230, 160, 'firefly ✔', '#00b64f', '#fff', appear(0.6, 3))}`) },
   ],
   rules: [
-    { h: 'Rounds', items: ['5 pictures (or 3). Both players get the same pictures at the same moment. 40 seconds a picture.', 'The word\'s length and first letter are shown from the start.'] },
+    { h: 'Rounds', items: ['5 pictures (or 3), word pictures and emoji pairs taking turns. Both players get the same picture at the same moment. 40 seconds a picture.', 'The answer\'s word lengths and first letter are shown from the start.', 'Spelling can be a little off: one slip in a short answer, two in a long one. Spaces and capitals never matter.'] },
     { h: 'Points', items: ['First right answer: +10, or +15 inside 10 seconds. That ends the round for both.', 'Each wrong guess: −2 (12 guesses at most per picture).', 'Nobody gets it in time: no points, and the answer is shown.'] },
     { h: 'Winning', items: ['Most points after the last picture wins; level is a draw.'] },
   ],

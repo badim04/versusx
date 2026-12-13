@@ -226,9 +226,9 @@ function renderPic() {
     <div class="dStrip" id="picStrip"></div>
     <div class="picCard" id="picCard"><div class="picPics" id="picPics"></div><div class="picTime"><i id="picTime"></i></div></div>
     <div class="picSlots" id="picSlots"></div>
-    <form class="picForm" id="picForm" autocomplete="off"><input id="picIn" placeholder="What's the word?" aria-label="Your answer" maxlength="24" autocapitalize="off" spellcheck="false"><button class="btn" id="picGo">Guess</button></form>
+    <form class="picForm" id="picForm" autocomplete="off"><input id="picIn" placeholder="What does it say?" aria-label="Your answer" maxlength="24" autocapitalize="off" spellcheck="false"><button class="btn" id="picGo">Guess</button></form>
     <div class="picTries" id="picTries"></div>
-    <div class="picRow"><button class="btn ghost small" id="picPass" type="button">Give up this one</button><small>First right answer +10 (+5 inside 10 s) · wrong guess −2</small></div>
+    <div class="picRow"><button class="btn ghost small" id="picPass" type="button">Give up this one</button><small>First right answer +10 (+5 inside 10 s) · a small typo is fine · wrong guess −2</small></div>
     <div class="picPast" id="picPast"></div>`);
   $('#picStrip').innerHTML = scoreStrip(g, st.scores, { label: st.result ? 'Final' : `Picture ${Math.min(st.n + 1, st.rounds)} of ${st.rounds}` });
   const last = st.past.at(-1);
@@ -239,10 +239,11 @@ function renderPic() {
   }
   g.picPast = st.past.length;
   const revealing = last && Date.now() < (g.picRevealUntil || 0);
-  if (revealing || !st.pics) {
+  if (revealing || !(st.pics || st.svg)) {
     const p = last;
-    $('#picPics').innerHTML = p ? p.pics.map((x, i) => `<span class="pp">${x}<small>${esc(p.parts[i])}</small></span>`).join('<b class="plus">+</b>') : '';
-    $('#picSlots').innerHTML = p ? [...p.answer].map((c) => `<span class="got">${c}</span>`).join('') : '';
+    $('#picPics').innerHTML = !p ? '' : p.svg ? `<div class="rebus">${p.svg}</div>`
+      : p.pics.map((x, i) => `<span class="pp">${x}<small>${esc(p.parts[i])}</small></span>`).join('<b class="plus">+</b>');
+    $('#picSlots').innerHTML = p ? (p.show || p.answer).split(/\s+/).map((w) => `<span class="word">${[...w].map((c) => `<span class="got">${esc(c)}</span>`).join('')}</span>`).join('') : '';
     $('#picCard').classList.add('reveal');
     if (revealing) setTimeout(() => { if (game() === g) renderPic(); }, Math.max(50, g.picRevealUntil - Date.now()));
   } else {
@@ -250,21 +251,22 @@ function renderPic() {
     if (g.picShown !== `${g.id}:${st.n}`) {
       g.picShown = `${g.id}:${st.n}`;
       g.picT0 = performance.now();
-      $('#picPics').innerHTML = st.pics.map((x) => `<span class="pp in">${x}</span>`).join('<b class="plus">+</b>');
+      $('#picPics').innerHTML = st.svg ? `<div class="rebus in">${st.svg}</div>` : st.pics.map((x) => `<span class="pp in">${x}</span>`).join('<b class="plus">+</b>');
       $('#picIn').value = '';
       const bar = $('#picTime');
       bar.style.transition = 'none'; bar.style.width = '100%';
       requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = `width ${st.roundMs / 1000}s linear`; bar.style.width = '0%'; }));
     }
-    $('#picSlots').innerHTML = Array.from({ length: st.length }, (_, i) => `<span class="${i ? '' : 'got'}">${i ? '' : st.first}</span>`).join('');
+    // a box for every letter, words apart; the first letter shown
+    $('#picSlots').innerHTML = (st.shape || [st.length]).map((n, w) => `<span class="word">${Array.from({ length: n }, (_, i) => (w === 0 && i === 0 ? `<span class="got">${st.first}</span>` : '<span></span>')).join('')}</span>`).join('');
   }
   const wrongs = st.tries.filter((t) => !t.right);
   $('#picTries').innerHTML = `${wrongs.map((t) => `<span class="no">✗ ${esc(t.text)}</span>`).join('')}${st.theirTries ? `<span class="them">${esc(ctx.nameOf(g, o))}: ${st.theirTries} wrong</span>` : ''}`;
-  $('#picPast').innerHTML = st.past.length ? `<h4>Answers</h4>${st.past.map((p) => `<div><span>${p.pics.join(' + ')}</span><b>${esc(p.answer)}</b><em class="${p.by === g.you ? 'me' : p.by ? 'them' : ''}">${p.by ? `${esc(who(g, p.by))}${p.ms != null ? ` · ${(p.ms / 1000).toFixed(1)}s` : ''}` : 'nobody'}</em></div>`).join('')}` : '';
-  const can = !g.ended && !st.result && !st.done[g.you] && !g.pending && !revealing && !!st.pics;
+  $('#picPast').innerHTML = st.past.length ? `<h4>Answers</h4>${st.past.map((p) => `<div><span>${p.svg ? '🖼️' : p.pics.join(' + ')}</span><b>${esc(p.show || p.answer)}</b><em class="${p.by === g.you ? 'me' : p.by ? 'them' : ''}">${p.by ? `${esc(who(g, p.by))}${p.ms != null ? ` · ${(p.ms / 1000).toFixed(1)}s` : ''}` : 'nobody'}</em></div>`).join('')}` : '';
+  const can = !g.ended && !st.result && !st.done[g.you] && !g.pending && !revealing && !!(st.pics || st.svg);
   $('#picIn').disabled = !can && !g.pending; $('#picGo').disabled = !can; $('#picPass').disabled = !can;
   if (can && document.activeElement !== $('#picIn') && matchMedia('(pointer: fine)').matches) $('#picIn').focus();
-  status(g.ended ? 'Game over' : st.done[g.you] ? `Waiting for ${ctx.nameOf(g, o)}…` : 'Put the pictures together: what word do they make?', can);
+  status(g.ended ? 'Game over' : st.done[g.you] ? `Waiting for ${ctx.nameOf(g, o)}…` : st.svg ? 'What does the picture say?' : 'Put the pictures together: what word do they make?', can);
   ctx.renderPot();
 }
 
@@ -279,7 +281,7 @@ export function duelFeed(g) {
       : `${who(g, e.side)}: ${e.word.toUpperCase()} ${e.right ? `✔ +${e.points}` : '✗ −15'}`)}</div>`);
     return `<h4>Guesses</h4>${lines.join('') || '<p class="empty">Tap a letter to start.</p>'}${st.done.length ? `<h4 style="margin-top:10px">Words</h4>${st.done.map((d) => `<div class="line">${esc(d.word.toUpperCase())} · ${esc(d.by ? who(g, d.by) : 'nobody')}</div>`).join('')}` : ''}`;
   }
-  if (g.game === 'picture') return `<h4>How it works</h4><p class="empty">The pictures make one word: ☀️ + 🌸 = SUNFLOWER. You both see the same pictures; first right answer wins the round. Spaces don't matter.</p>`;
+  if (g.game === 'picture') return `<h4>How it works</h4><p class="empty">We drop a picture; first to type what it says wins the round. Word pictures: SON on rising steps = STEP SON, MIND over MATTER = MIND OVER MATTER. Emoji pairs: ☀️ + 🌸 = SUNFLOWER. Spaces, capitals and a small typo don't matter.</p>`;
   return '';
 }
 

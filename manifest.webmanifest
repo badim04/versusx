@@ -1,6 +1,6 @@
 {
-  "name": "VersusX",
-  "short_name": "VersusX",
+  "name": "CantBeatMe",
+  "short_name": "CantBeatMe",
   "description": "Head-to-head games: ranked, with friends, for stakes.",
   "start_url": "/versusx/",
   "display": "standalone",

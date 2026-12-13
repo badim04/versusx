@@ -160,7 +160,7 @@ function buildWorld(scene, q) {
         map: canvasTexture(1024, 150, (x, w, h) => {
           x.shadowColor = '#c8ff3d'; x.shadowBlur = 24; x.fillStyle = '#eaffb0';
           x.font = '900 104px Inter, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-          x.fillText('VERSUSX', w / 2, h / 2 + 6);
+          x.fillText('CANTBEATME', w / 2, h / 2 + 6);
         }),
       }));
       sign.material.color.setScalar(1.1);

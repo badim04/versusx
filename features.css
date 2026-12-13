@@ -587,9 +587,9 @@ body.replaying .viewSwitch, body.replaying .flatBtn { pointer-events: auto; }
 .picTime i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--accent), var(--gold)); }
 .picCard.reveal .picTime { opacity: 0; }
 .picSlots { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
-.picSlots span { width: clamp(24px, 7.5vw, 36px); height: clamp(32px, 9vw, 44px); display: grid; place-items: center; border-radius: 8px; background: var(--bg-2);
+.picSlots .word > span { width: clamp(24px, 7.5vw, 36px); height: clamp(32px, 9vw, 44px); display: grid; place-items: center; border-radius: 8px; background: var(--bg-2);
   box-shadow: inset 0 -3px 0 var(--line); font-weight: 900; font-size: clamp(16px, 5vw, 22px); text-transform: uppercase; }
-.picSlots span.got { background: var(--accent); color: var(--accent-ink); }
+.picSlots .word > span.got { background: var(--accent); color: var(--accent-ink); }
 .picTries { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; min-height: 10px; }
 .picTries span { padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; background: var(--surface-2); }
 .picTries .no { color: var(--danger); text-decoration: line-through; }
@@ -655,3 +655,9 @@ body.replaying .viewSwitch, body.replaying .flatBtn { pointer-events: auto; }
 .refLine > span:first-child { font-size: 22px; }
 .refLine > span:nth-child(2) { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .refLine small { color: var(--muted); font-size: 12px; }
+/* Picture Guess: a word picture on a paper card; answer boxes grouped by word */
+.picPics .rebus { width: min(100%, 420px); filter: drop-shadow(0 10px 18px rgba(0,0,0,.35)); }
+.picPics .rebus svg { display: block; width: 100%; height: auto; }
+.picPics .rebus.in { animation: picIn .45s var(--ease) both; }
+.picSlots .word { display: inline-flex; gap: 4px; margin: 0 6px; }
+.picSlots { row-gap: 8px; }

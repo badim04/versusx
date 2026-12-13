@@ -42,7 +42,7 @@ const GAME_LIST = [
   { id: 'pool', name: '8-Ball', live: true, cat: 'sports', desc: 'Pot your group, then the black. Real table physics.' },
   { id: 'hoops', name: 'Basketball', live: true, cat: 'sports', desc: '60-second shootout. Swish for 3, get on fire.' },
   { id: 'wordduel', name: 'Word Duel', live: true, cat: 'word', desc: 'Same hidden word, take turns. Right letters score, wrong ones cost. Fewest guesses wins.' },
-  { id: 'picture', name: 'Picture Guess', live: true, cat: 'word', desc: 'Two pictures make one word. First to type it wins the round.' },
+  { id: 'picture', name: 'Picture Guess', live: true, cat: 'word', desc: 'We drop a picture puzzle. First to type what it says wins the round.' },
   { id: 'numduel', name: 'Number Duel', live: true, cat: 'quick', desc: 'Hide a number, coin flip, then take turns: higher or lower? First to find it wins.' },
   { id: 'rps', name: 'Rock Paper Scissors', live: true, cat: 'quick', desc: 'Best of 5. Read your opponent, throw at the same time.' },
   { id: 'racing', name: 'Racing', cat: 'sports', desc: 'Combat racing with missiles, mines and nitro. Being rebuilt: coming soon.' },
@@ -141,7 +141,7 @@ const GAME_META = {
   },
   picture: {
     name: 'Picture Guess', bots: true,
-    sub: 'Two pictures make one word · first right answer wins the round · wrong guesses cost 2',
+    sub: 'We drop a picture puzzle · first right answer wins the round · small typos are fine · wrong guesses cost 2',
     formats: [{ id: '5r', label: '5 pictures', sub: 'Classic' }, { id: '3r', label: '3 pictures', sub: 'Quick' }], friendFormat: '5r',
   },
   numduel: {
@@ -1100,7 +1100,7 @@ function showChallenge({ code, joined = 1, seats = 2 }) {
   const url = `${location.origin}/versusx/?join=${code}`;
   app.challengeUrl = url;
   $('#challengeLink').value = url;
-  const text = `Play me in ${meta(app.menuGame).name} on VersusX ⚔️ ${url}`;
+  const text = `Play me in ${meta(app.menuGame).name} on CantBeatMe ⚔️ ${url}`;
   $('#waBtn').href = `https://wa.me/?text=${encodeURIComponent(text)}`;
   $('#challengeBox').classList.remove('hidden');
   $('#challengeBtn').textContent = 'New link';
@@ -1629,7 +1629,7 @@ function bj3d(g, handsOf, { reveal = false, active = -1 } = {}) {
   });
   return view3d('blackjack', {
     table: '#bjTable',
-    load: () => import('/versusx/cards3d.js').then((m) => m.createCardTable($('#bj3d'), { face: m.drawPlaying, printed: ['VERSUSX 21', 'Closest to 21 wins'] })),
+    load: () => import('/versusx/cards3d.js').then((m) => m.createCardTable($('#bj3d'), { face: m.drawPlaying, printed: ['CANTBEATME 21', 'Closest to 21 wins'] })),
   }, { groups });
 }
 
@@ -2417,12 +2417,12 @@ function renderReferrals(r) {
   app.refCode = r.code;
   const pct = (bps) => `${bps / 100}%`;
   const link = inviteLink();
-  const text = `Play Whot, Ludo, Chess and more for real stakes on VersusX. Join with my link: ${link}`;
+  const text = `Play Whot, Ludo, Chess and more for real stakes on CantBeatMe. Join with my link: ${link}`;
   const toNext = r.next ? r.next.active - r.active : 0;
   const people = r.people.map((p) => `<div class="item"><span>${esc(p.name)}</span><span class="muted">${new Date(p.created).toLocaleDateString()}</span><b>${p.earned ? `+${esc(vx(p.earned))}` : '—'}</b></div>`).join('');
   openModal('referral', `
     <h2>Invite & earn</h2>
-    <p class="muted">Bring friends to VersusX. Every time someone you invited plays a staked game, you earn <b>${pct(r.tier.bps)}</b> of the platform fee, for as long as they play. It's paid into your balance automatically.</p>
+    <p class="muted">Bring friends to CantBeatMe. Every time someone you invited plays a staked game, you earn <b>${pct(r.tier.bps)}</b> of the platform fee, for as long as they play. It's paid into your balance automatically.</p>
     <div class="refStats">
       <div><b>${r.joined}</b><small>joined</small></div>
       <div><b>${r.active}</b><small>playing for stakes</small></div>
@@ -2436,7 +2436,7 @@ function renderReferrals(r) {
     <div class="row">
       <a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">WhatsApp</a>
       <a class="btn ghost" target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}">X</a>
-      <a class="btn ghost" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Play for real stakes on VersusX')}">Telegram</a>
+      <a class="btn ghost" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Play for real stakes on CantBeatMe')}">Telegram</a>
     </div>
     <h3>Tiers</h3>
     <div class="list">${r.tiers.map((t) => `<div class="item ${t.name === r.tier.name ? 'on' : ''}"><b>${esc(t.name)}</b><span class="muted">${t.active}+ active players</span><b>${pct(t.bps)}</b></div>`).join('')}</div>
@@ -2612,7 +2612,7 @@ function onNotify(n) {
   if (!inMatch || n.kind === 'invite') showAlertBar(n);
   if (n.kind === 'invite') sound('end');
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-    try { new Notification('VersusX', { body: noteText(n), tag: `${n.kind}-${n.from?.id}` }); } catch {}
+    try { new Notification('CantBeatMe', { body: noteText(n), tag: `${n.kind}-${n.from?.id}` }); } catch {}
   }
   if (n.kind === 'follow' || n.kind === 'playing') send({ type: 'social' }); // their row changed
   if (app.modal === 'friends') renderFriends();
@@ -2798,7 +2798,7 @@ async function walletLogin() {
   if (!p) {
     const here = encodeURIComponent(location.href), ref = encodeURIComponent(location.origin);
     return openModal('walletPick', `<h2>Connect a wallet</h2>
-      <p class="muted">No Solana wallet found in this browser. On a phone, open VersusX inside your wallet app:</p>
+      <p class="muted">No Solana wallet found in this browser. On a phone, open CantBeatMe inside your wallet app:</p>
       <div class="walletLinks"><a class="btn" href="https://phantom.app/ul/browse/${here}?ref=${ref}">Phantom</a><a class="btn ghost" href="https://solflare.com/ul/v1/browse/${here}?ref=${ref}">Solflare</a></div>
       <p class="muted small">On a computer, install the Phantom or Solflare extension, then come back here.</p>
       <button class="btn ghost" data-act="${app.linking ? 'backToAuth' : 'close'}">Back</button>`);
@@ -3169,12 +3169,12 @@ function shareResult() {
   const g = app.game;
   const { outcome } = resultInfo();
   const name = meta(g.game).name;
-  const text = outcome === 'win' ? `I just won at ${name} on VersusX 🏆 Think you can beat me? ${inviteLink()}`
-    : `${name} on VersusX ⚔️ Come play: ${inviteLink()}`;
+  const text = outcome === 'win' ? `I just won at ${name} on CantBeatMe 🏆 Think you can beat me? ${inviteLink()}`
+    : `${name} on CantBeatMe ⚔️ Come play: ${inviteLink()}`;
   app.shareText = text;
   let blob = null;
   try { blob = cardBlob(); } catch (e) { console.warn('share card', e); }
-  const file = blob && new File([blob], 'versusx-result.png', { type: 'image/png' });
+  const file = blob && new File([blob], 'cantbeatme-result.png', { type: 'image/png' });
   if (file && navigator.canShare?.({ files: [file] })) {
     navigator.share({ files: [file], text }).catch((e) => { if (e.name !== 'AbortError') openShareSheet(blob, text); });
     return;
@@ -3188,7 +3188,7 @@ function openShareSheet(blob, text) {
   openModal('share', `<h2>Share your result</h2>
     ${url ? `<img class="sharePreview" src="${url}" alt="Your result card">` : ''}
     <div class="resultGrid">
-      ${url ? `<a class="btn" href="${url}" download="versusx-result.png" data-act="downloadCard">Download image</a>` : ''}
+      ${url ? `<a class="btn" href="${url}" download="cantbeatme-result.png" data-act="downloadCard">Download image</a>` : ''}
       <a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">WhatsApp</a>
       <a class="btn ghost" href="https://x.com/intent/post?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">Post on X</a>
       <button class="btn ghost" data-act="copyShare">Copy text</button>
@@ -3921,7 +3921,7 @@ document.addEventListener('click', async (e) => {
       try { await navigator.clipboard.writeText(app.challengeUrl); toast('Link copied'); } catch { $('#challengeLink').select(); }
       return;
     case 'shareLinkBtn':
-      try { await navigator.share({ text: `Play me in ${meta(app.menuGame).name} on VersusX ⚔️`, url: app.challengeUrl }); } catch {}
+      try { await navigator.share({ text: `Play me in ${meta(app.menuGame).name} on CantBeatMe ⚔️`, url: app.challengeUrl }); } catch {}
       return;
     case 'lbBtn': return send({ type: 'leaderboard', game: app.menuGame });
     case 'meBtn': return navTo('profile');
