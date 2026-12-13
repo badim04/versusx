@@ -465,7 +465,7 @@ const tankG = (x, y, col, ang = -45) => `<g transform="translate(${x},${y})"><li
   <rect x="-13" y="-8" width="26" height="12" rx="4" fill="${col}"/></g>`;
 const tanksH = {
   slides: [
-    { title: 'Aim and fire', text: 'Drag on the battlefield to turn your barrel. Then pull the power bar down and let go to fire.',
+    { title: 'Aim and fire', text: 'Drag on the battlefield to turn your barrel, then pull the power bar down and let go. For an exact shot, set the angle and power with − and + and press Fire. Your last shots are kept: tap one to aim the same way again.',
       art: svg(TB, `${ground}${tankG(50, 134, '#c8ff3d')}${tankG(270, 142, '#ff8fa3', -135)}<path d="M62 120 Q160 -10 266 132" fill="none" stroke="#ffe066" stroke-width="3" stroke-dasharray="6 6"/>
         <circle r="5" fill="#ffe066"><animateMotion dur="2.6s" repeatCount="indefinite" path="M62 120 Q160 -10 266 132"/></circle>`) },
     { title: 'Mind the wind', text: 'The wind changes every turn and pushes your shell sideways. Aim to beat it.',

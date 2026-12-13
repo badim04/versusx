@@ -85,7 +85,7 @@ function chess3d(data) {
       $('#chessTable').classList.toggle('is3d', !!v);
       if (v && game()?.game === 'chess') renderChess();
     })
-    .catch((e) => { console.warn('3D chess unavailable', e); c3.failed = true; });
+    .catch((e) => { console.warn('3D chess unavailable', e); c3.failed = true; $('#chessTable').classList.remove('is3d', 'wait3d'); });
 }
 
 function chessTap(name) {
@@ -261,7 +261,7 @@ function ludo3d(data) {
       $('#ludoTable').classList.toggle('is3d', !!v && ctx.wants3d('ludo'));
       if (v && game()?.game === 'ludo') v.set({ ...data, moving: null, rolled: false, tokens: tokenList() });
     })
-    .catch((e) => { console.warn('3D Ludo unavailable', e); l3.failed = true; });
+    .catch((e) => { console.warn('3D Ludo unavailable', e); l3.failed = true; $('#ludoTable').classList.remove('is3d', 'wait3d'); });
 }
 
 function drawTokens(moving) {
@@ -377,7 +377,7 @@ function pool3d() {
       $('#poolTable').classList.toggle('is3d', !!v && ctx.wants3d('pool'));
       if (v) { drawPool(); if (game()?.game === 'pool') poolText(); }
     })
-    .catch((e) => { console.warn('3D pool unavailable', e); p3.failed = true; });
+    .catch((e) => { console.warn('3D pool unavailable', e); p3.failed = true; $('#poolTable').classList.remove('is3d', 'wait3d'); });
   return null;
 }
 // in 3D: behind the cue ball while you aim; overhead to watch, for ball in hand and to call the pocket
@@ -551,6 +551,7 @@ export function renderPool() {
   } else if (!pool.frames) drawPool();
   // a new game: aim at the rack for the break
   if (g.poolAimFor !== g.id) { g.poolAimFor = g.id; pool.aim = 0; pool.call = null; pool.topView = false; }
+  const myTurnNow = g.poolPly !== st.ply && mineNow(g) && st.broken;
   if (g.poolPly !== st.ply && mineNow(g)) pool.topView = false;
   g.poolPly = st.ply;
   if (st.ballInHand && !pool.cue) {
@@ -560,8 +561,21 @@ export function renderPool() {
     if (!freeSpot(st.balls, pool.cue.x, pool.cue.y, st.ballInHand === 'kitchen')) pool.cue = findSpot(st);
   }
   if (!st.ballInHand) { pool.cue = null; pool.placed = false; }
+  if (myTurnNow) aimAtNearest(st, g.you);
   poolText();
   ctx.renderPot();
+}
+// each turn starts with the cue pointing at your nearest ball (as the big pool games do), not wherever it was
+function aimAtNearest(st, you) {
+  const cue = st.ballInHand && pool.cue ? pool.cue : st.balls.find((b) => b.n === 0);
+  if (!cue) return;
+  const grp = st.groups?.[you];
+  const mine = (b) => (grp === 'solids' ? b.n >= 1 && b.n <= 7 : grp === 'stripes' ? b.n >= 9 : b.n !== 8);
+  let targets = st.balls.filter((b) => b.n !== 0 && mine(b));
+  if (!targets.length) targets = st.balls.filter((b) => b.n === 8);
+  let best = null;
+  for (const b of targets) { const d = Math.hypot(b.x - cue.x, b.y - cue.y); if (!best || d < best.d) best = { b, d }; }
+  if (best) pool.aim = Math.atan2(best.b.y - cue.y, best.b.x - cue.x);
 }
 function findSpot(st) {
   for (let x = PW * 0.2; x < PW; x += 25) for (let y = PH / 2; y > 20; y -= 25) {
@@ -717,7 +731,7 @@ function hoops3d() {
   if (h3.view || h3.failed) return h3.view;
   h3.loading ||= import('/versusx/hoops3d.js').then((m) => m.createHoops3d($('#hoops3d')))
     .then((v) => { h3.view = v; h3.failed = !v; $('#hoopsStage').classList.toggle('is3d', !!v); })
-    .catch((e) => { console.warn('3D basketball unavailable', e); h3.failed = true; });
+    .catch((e) => { console.warn('3D basketball unavailable', e); h3.failed = true; $('#hoopsStage').classList.remove('is3d', 'wait3d'); });
   return null;
 }
 
@@ -889,7 +903,7 @@ function tanks3d() {
   if (t3.view || t3.failed) return;
   t3.loading ||= import('/versusx/tanks3d.js').then((m) => m.createTanks3d($('#tanks3d')))
     .then((v) => { t3.view = v; t3.failed = !v; $('#tanksTable').classList.toggle('is3d', !!v); if (v && game()?.game === 'tanks') renderTanks(); })
-    .catch((e) => { console.warn('3D tanks unavailable', e); t3.failed = true; });
+    .catch((e) => { console.warn('3D tanks unavailable', e); t3.failed = true; $('#tanksTable').classList.remove('is3d', 'wait3d'); });
 }
 // the big word after your shot lands
 function shotPop(shot) {
@@ -949,6 +963,7 @@ export function renderTanks() {
   $('#tPower').value = Math.round(tank.power);
   $('#tAngleV').textContent = `${Math.round(tank.angle)}°`;
   $('#tPowerV').textContent = Math.round(tank.power);
+  tanksLast(g);
   const ammo = st.ammo[g.you];
   $('#tWeapons').innerHTML = Object.entries(WEAPONS).map(([k, w]) => {
     const left = k === 'shell' ? '∞' : ammo[k];
@@ -956,13 +971,14 @@ export function renderTanks() {
   }).join('');
   const mine = mineNow(g);
   $('#tFire').disabled = !mine || !!tank.anim;
+  for (const b of document.querySelectorAll('[data-tstep]')) b.disabled = !mine || !!tank.anim;
   const movesLeft = st.moves?.[g.you] ?? 0;
   for (const b of document.querySelectorAll('[data-tdrive]')) b.disabled = !mine || !!tank.anim || movesLeft <= 0;
   $('#tMoves').textContent = `${movesLeft} move${movesLeft === 1 ? '' : 's'} left`;
   const opp = ctx.opponents(g)[0];
   $('#tInfo').textContent = g.ended || st.result ? 'Game over'
     : `Shots left: you ${st.shotsLeft[g.you]}, ${ctx.nameOf(g, opp)} ${st.shotsLeft[opp]} · Wind ${st.wind > 0 ? '→' : st.wind < 0 ? '←' : ''} ${Math.abs(st.wind)}`;
-  status(g.ended ? 'Game over' : mine ? (tanks3dOn() ? 'Your shot: drag on the field to aim, then pull the bar down and let go' : 'Your shot: drag on the field to aim') : `${ctx.nameOf(g, st.turn)} is aiming…`, mine);
+  status(g.ended ? 'Game over' : mine ? (tanks3dOn() ? 'Your shot: drag on the field or use − / + to aim, then pull the bar or press Fire' : 'Your shot: drag on the field to aim') : `${ctx.nameOf(g, st.turn)} is aiming…`, mine);
   ctx.renderPot();
 }
 
@@ -1254,9 +1270,30 @@ function tanks3dAim(e) {
   $('#tAngleV').textContent = `${tank.angle}°`;
   tanksGuide();
 }
+// your last shots this game, newest first: tap one to set the same angle and power again
+function tanksLast(g) {
+  const list = (g.tankShots ||= []);
+  $('#tLast').innerHTML = list.length ? `<span>Your shots:</span>${list.map((x, i) => {
+    const on = x.angle === Math.round(tank.angle) && x.power === Math.round(tank.power);
+    return `<button data-tlast="${i}" class="${on ? 'on' : ''}" ${!mineNow(g) || tank.anim ? 'disabled' : ''}>↺ ${x.angle}° · ${x.power}</button>`;
+  }).join('')}` : '';
+}
+function tanksSet({ angle = tank.angle, power = tank.power }) {
+  tank.angle = Math.max(0, Math.min(180, Math.round(angle)));
+  tank.power = Math.max(5, Math.min(100, Math.round(power)));
+  $('#tAngle').value = tank.angle; $('#tPower').value = tank.power;
+  $('#tAngleV').textContent = `${tank.angle}°`; $('#tPowerV').textContent = tank.power; $('#tpVal').textContent = tank.power;
+  if (game()?.game !== 'tanks') return;
+  tanksLast(game());
+  if (tanks3dOn()) tanksGuide(); else drawTanks();
+}
 function tanksFire() {
   const g = game();
   if (!mineNow(g) || tank.anim) return;
+  tank.angle = Math.round(tank.angle); tank.power = Math.round(tank.power);
+  const list = (g.tankShots ||= []);
+  const shot = { angle: tank.angle, power: tank.power };
+  g.tankShots = [shot, ...list.filter((x) => x.angle !== shot.angle || x.power !== shot.power)].slice(0, 4);
   g.pending = true;
   $('#tFire').disabled = true;
   $('#tPull').classList.add('off');
@@ -1317,7 +1354,7 @@ export function initNewGames(c) {
   p3h.addEventListener('pointerup', () => { if (pool.drag === 'cue') pool.dropped = true; pool.drag = null; });
   const pull = $('#poolPull');
   // letting go of the cue ball (ball in hand) places it: on to the close-up to aim
-  p3h.addEventListener('pointerup', () => { if (pool.dropped) { pool.dropped = false; pool.placed = true; drawPool(); poolText(); } });
+  p3h.addEventListener('pointerup', () => { if (pool.dropped) { pool.dropped = false; pool.placed = true; aimAtNearest(game().state, game().you); drawPool(); poolText(); } });
   // fine aim: the wheel on the left turns the cue a hair at a time, like the big pool games
   const fine = $('#poolFine');
   fine.addEventListener('pointerdown', (e) => { if (!mineNow(game()) || pool.frames) return; try { fine.setPointerCapture(e.pointerId); } catch {} pool.fineY = e.clientY; });
@@ -1335,7 +1372,7 @@ export function initNewGames(c) {
   pull.addEventListener('pointercancel', poolPullUp);
   $('#poolCam').addEventListener('click', () => {
     const st = game().state;
-    if (st.ballInHand && !pool.placed && mineNow(game())) { pool.placed = true; pool.topView = false; }
+    if (st.ballInHand && !pool.placed && mineNow(game())) { pool.placed = true; pool.topView = false; aimAtNearest(st, game().you); }
     else pool.topView = poolCamMode() !== 'top';
     drawPool(); poolText();
   });
@@ -1349,8 +1386,8 @@ export function initNewGames(c) {
   tc.addEventListener('pointerdown', (e) => { aiming = true; try { tc.setPointerCapture(e.pointerId); } catch {} tanksAim(e); });
   tc.addEventListener('pointermove', (e) => { if (aiming) tanksAim(e); });
   tc.addEventListener('pointerup', () => { aiming = false; });
-  $('#tAngle').addEventListener('input', (e) => { tank.angle = Number(e.target.value); $('#tAngleV').textContent = `${tank.angle}°`; drawTanks(); });
-  $('#tPower').addEventListener('input', (e) => { tank.power = Number(e.target.value); $('#tPowerV').textContent = tank.power; drawTanks(); });
+  $('#tAngle').addEventListener('input', (e) => tanksSet({ angle: Number(e.target.value) }));
+  $('#tPower').addEventListener('input', (e) => tanksSet({ power: Number(e.target.value) }));
   $('#tFire').addEventListener('click', tanksFire);
   const t3h = $('#tanks3d');
   let aim3 = false;
@@ -1365,6 +1402,10 @@ export function initNewGames(c) {
   document.addEventListener('click', (e) => {
     const w = e.target.closest('[data-tweapon]');
     if (w) { tank.weapon = w.dataset.tweapon; renderTanks(); }
+    const stp = e.target.closest('[data-tstep]');
+    if (stp && mineNow(game()) && !tank.anim) { const [k, d] = stp.dataset.tstep.split(':'); tanksSet({ [k]: tank[k] + Number(d) }); }
+    const last = e.target.closest('[data-tlast]');
+    if (last && mineNow(game()) && !tank.anim) { const x = game().tankShots?.[Number(last.dataset.tlast)]; if (x) tanksSet(x); }
     const d = e.target.closest('[data-tdrive]');
     if (d) { const g = game(); if (mineNow(g) && !tank.anim) { g.pending = true; send({ action: 'drive', dir: Number(d.dataset.tdrive) }); } }
     const p = e.target.closest('[data-promo]');

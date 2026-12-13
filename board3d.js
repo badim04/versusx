@@ -86,14 +86,10 @@ function makePiece(type, color) {
   return g;
 }
 
-// ---------- top view or 3D ----------
-// body.boardTop shows the flat boards (chess, draughts) even where 3D works
-export function setBoardView(v) {
-  try { localStorage.setItem('vx.boardView', v); } catch {}
-  document.body.classList.toggle('boardTop', v === 'top');
-}
-try { document.body.classList.toggle('boardTop', localStorage.getItem('vx.boardView') === 'top'); } catch {}
-document.addEventListener('click', (e) => { if (e.target.closest?.('[data-view3d]')) setBoardView('3d'); });
+// ---------- 3D only ----------
+// There used to be a flat top-down choice; it is gone (the 3D board is the game), so clear any old choice
+try { localStorage.removeItem('vx.boardView'); } catch {}
+document.body.classList.remove('boardTop');
 
 // ---------- the board ----------
 // theme: 'chess' (green and cream squares, like the chess sites) or 'wood' (draughts)
@@ -245,13 +241,6 @@ export async function createBoard3d(host, { n = 8, onTap, labels = null, theme =
     }
   }
 
-  // two views: this 3D board, or the flat top-down board (like the chess sites); the choice is remembered
-  const viewBtn = document.createElement('button');
-  viewBtn.className = 'viewBtn';
-  viewBtn.textContent = '⬇ Top view';
-  viewBtn.setAttribute('aria-label', 'Flat board, seen from the top');
-  viewBtn.addEventListener('click', (e) => { e.stopPropagation(); setBoardView('top'); });
-  host.appendChild(viewBtn);
 
   function fitCamera() {
     const aspect = camera.aspect || 1;

@@ -215,8 +215,10 @@ export async function createPool3d(host) {
   const curPos = new THREE.Vector3(), curLook = new THREE.Vector3();
   function fitTop() {
     const aspect = camera.aspect || 0.6, vf = (camera.fov * Math.PI) / 360, hf = Math.atan(Math.tan(vf) * aspect);
-    const d = Math.max((OL / 2 + 0.04) / Math.tan(vf), (OW / 2 + 0.04) / Math.tan(hf));
-    topPos.set(0, d * 0.98, d * 0.2);
+    // tilted like the big pool games: from above your end of the table, the far end a little smaller
+    const d = Math.max((OL / 2 + 0.04) / Math.tan(vf), (OW / 2 + 0.04) / Math.tan(hf)) * 1.04;
+    topPos.set(0, d * 0.93, d * 0.36);
+    topLook.set(0, 0, -0.06);
   }
   st.onFit = () => { fitTop(); };
   fitTop();
@@ -291,13 +293,13 @@ export async function createPool3d(host) {
     camK += (want - camK) * Math.min(1, dt * 5);
     if (cb) {
       const d = dir3(view.aim), c3 = to3(cb.x, cb.y, 0);
-      aimPos.copy(c3).addScaledVector(d, -0.75).add(new THREE.Vector3(0, 0.33, 0));
-      aimLook.copy(c3).addScaledVector(d, 0.9);
+      // high enough behind the cue ball that the table fills the screen (as in 8 Ball Pool)
+      aimPos.copy(c3).addScaledVector(d, -0.72).add(new THREE.Vector3(0, 0.78, 0));
+      aimLook.copy(c3).addScaledVector(d, 0.5);
     }
     curPos.lerpVectors(aimPos, topPos, camK); curLook.lerpVectors(aimLook, topLook, camK);
     camera.position.copy(curPos);
-    camera.up.set(0, 1, 0);
-    if (camK > 0.96) camera.up.set(0, 0, -1); // overhead: far end of the table at the top of the screen
+    camera.up.set(0, 1, 0); // the tilted overhead keeps the far end at the top without turning the camera
     camera.lookAt(curLook);
   });
 

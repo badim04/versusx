@@ -17,10 +17,6 @@
 /* top view: the flat board (like the chess sites) with a button back to 3D */
 .flatBtn { display: none; }
 .chess, .boardWrap { position: relative; }
-body.boardTop .is3d .board3d { display: none; }
-body.boardTop .is3d .chessBoard { display: grid; }
-body.boardTop .is3d .board { display: block; }
-body.boardTop .is3d .flatBtn { display: block; }
 .stage3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 @media (max-width: 560px) { .board3d { aspect-ratio: 1 / 1.08; border-radius: 14px; } }
 /* 3D Whot: the table fills the panel; the flat hand, pile and market hide */
@@ -228,7 +224,6 @@ body.playing { overscroll-behavior: none; overflow-anchor: none; }
 .chipsRow .fmtRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
 .chipsRow .fmtRow button { flex: 1 1 0; min-width: 0; padding: 9px 4px; overflow-wrap: anywhere; }
 .chipsRow .fmtRow > span { flex: 0 0 58px; font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-body.boardTop .is3d .flatBtn { position: static; justify-self: end; margin-top: 8px; }
 
 /* flat chess pieces (top view) */
 .cSq .cp { display: grid; place-items: center; width: 100%; height: 100%; }
@@ -393,6 +388,7 @@ body.replaying .viewSwitch, body.replaying .flatBtn { pointer-events: auto; }
 .show:hover .cover { transform: translateY(-4px); border-color: var(--primary); }
 .show b { display: block; font-size: 22px; font-weight: 600; letter-spacing: .02em; margin: 12px 0 4px; }
 .show p { color: var(--muted); margin: 0; line-height: 1.5; }
+.builderLink { text-align: center; margin: 32px 0 0; } .builderLink a { color: inherit; }
 .show .fGo { margin-top: 6px; }
 .homeMore { display: flex; justify-content: center; margin: 22px 0 10px; }
 .lbGames { flex-wrap: wrap; margin: 6px 0 4px; }
@@ -431,7 +427,18 @@ body.replaying .viewSwitch, body.replaying .flatBtn { pointer-events: auto; }
 /* 3D tanks: the battlefield fills the stage; drag on it to turn the barrel, pull the bar to fire */
 .tankStage { position: relative; width: 100%; max-width: 1100px; margin: 0 auto; }
 .tanks3d { width: 100%; aspect-ratio: 16 / 10; max-height: calc(100dvh - 300px); min-height: 260px; border-radius: 16px; overflow: hidden; touch-action: none; cursor: crosshair; }
-.tanks.is3d #tanksCanvas, .tanks.is3d .tankCtl .slider, .tanks.is3d #tFire { display: none; }
+.tanks.is3d #tanksCanvas { display: none; }
+/* exact aim: the numbers stay on show under the field, with − / + for one degree or one point of power,
+   your last shots to repeat with a tap, and Fire to shoot exactly what is set (the pull bar is the quick way) */
+.tStep { width: 30px; height: 30px; flex: none; border-radius: 9px; border: 1px solid var(--line, rgba(255,255,255,.15)); background: var(--card2, rgba(255,255,255,.06));
+  color: var(--text); font-weight: 900; font-size: 17px; line-height: 1; cursor: pointer; touch-action: manipulation; }
+.tStep:disabled { opacity: .4; cursor: default; }
+.tankCtl .slider b { text-align: center; font-variant-numeric: tabular-nums; }
+.tLast { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
+.tLast:empty { display: none; }
+.tLast button { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line, rgba(255,255,255,.15)); background: var(--card2, rgba(255,255,255,.06)); color: var(--text);
+  font-weight: 700; font-size: 13px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.tLast button.on { border-color: var(--primary); color: var(--primary); }
 .tWind { display: none; }
 .tanks.is3d .tWind { display: block; position: absolute; left: 50%; top: 10px; transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; z-index: 3; pointer-events: none;
   background: rgba(15,33,46,.72); color: #fff; font-weight: 800; font-size: 14px; white-space: nowrap; }
@@ -467,3 +474,8 @@ body.replaying .viewSwitch, body.replaying .flatBtn { pointer-events: auto; }
   .railBtn:hover { background: var(--primary); }
   .railBtn.prev { left: -12px; } .railBtn.next { right: -12px; }
 }
+
+/* a table opens straight in 3D; while the scene builds the stage says so (instead of flashing the flat board) */
+.wait3d .board3d::after, .wait3d .hoops3d::after, .wait3d .ar3d::after { content: 'Loading 3D…'; position: absolute; inset: 0; display: grid; place-items: center;
+  color: var(--muted, #9aa4b2); font-weight: 600; letter-spacing: .02em; background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.05), transparent 70%); pointer-events: none; }
+.wait3d .board3d, .wait3d .hoops3d, .wait3d .ar3d { min-height: 260px; }

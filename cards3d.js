@@ -203,10 +203,17 @@ export async function createCardTable(host, { face, onTap, felt = ['#1f7e43', '#
 
   // s: { groups: [{ id, pose: 'flat'|'hand'|'seat', x, z, angle, spread, label, labelColor, labelAt: [x, z],
   //                 cards: [{ key, card (null = face down), can, hi, from (group id) }] }],
-  //      pile: count of a face-down stack in the middle (or null), gone: { key: group id it flies to } }
+  //      pile: count of a face-down stack in the middle (or null), gone: { key: group id it flies to },
+  //      goneTo: where any other leaving card goes }. A group with `slots` keeps every card in a fixed place
+  //      (card.slot), so one card coming or going never slides the others along.
   function set(s) {
     const seen = new Set();
     let dealt = 0;
+    // cards about to leave, by the seat they leave from: a card passed from that seat to another is the same
+    // card travelling, so it is reused rather than one card vanishing and another appearing
+    const keep = new Set(s.groups.flatMap((g) => g.cards.map((c) => c.key)));
+    const leaving = new Map();
+    for (const [k, L] of live) if (!keep.has(k)) { if (!leaving.has(L.group)) leaving.set(L.group, []); leaving.get(L.group).push(k); }
     for (const gr of s.groups) {
       let G = groups.get(gr.id);
       if (!G) { G = { sprite: label('') }; scene.add(G.sprite); groups.set(gr.id, G); }
@@ -220,8 +227,21 @@ export async function createCardTable(host, { face, onTap, felt = ['#1f7e43', '#
       gr.cards.forEach((c, i) => {
         seen.add(c.key);
         let L = live.get(c.key);
-        const sl = slot(gr, i, gr.cards.length, c.can || c.hi ? (gr.pose === 'hand' ? 0.38 : 0.15) : 0);
-        if (!L) {
+        // a card you can play rises a little; a "quiet" card (Jackpot) stays put and only glows, so the only
+        // thing that ever moves is a card being passed
+        const sl = slot(gr, c.slot ?? i, gr.slots ?? gr.cards.length, !c.quiet && (c.can || c.hi) ? (gr.pose === 'hand' ? 0.38 : 0.15) : 0);
+        const reuse = !L && c.from && leaving.get(c.from)?.shift();
+        if (reuse) {
+          // the passed card itself flies across (and turns face up or down if it has to)
+          L = live.get(reuse); live.delete(reuse);
+          if (L.card !== c.card) {
+            const obj = makeCard(c.card);
+            obj.position.copy(L.obj.position); obj.quaternion.copy(L.obj.quaternion);
+            scene.remove(L.obj); scene.add(obj); L.obj = obj; L.card = c.card;
+          }
+          live.set(c.key, L);
+          moveTo(L.obj, sl.pos, sl.quat, { dur: 0.7, arc: 0.9 });
+        } else if (!L) {
           // a new card: dealt from the shoe, or passed from another seat
           const obj = makeCard(c.card);
           const from = c.from && place(c.from);
@@ -250,7 +270,7 @@ export async function createCardTable(host, { face, onTap, felt = ['#1f7e43', '#
     for (const [k, L] of live) {
       if (seen.has(k)) continue;
       live.delete(k);
-      const to = place(s.gone?.[k]);
+      const to = place(s.gone?.[k] ?? s.goneTo);
       const target = to ? slot(to, 0, 1, 0) : { pos: new THREE.Vector3(-4.4, 0.6, -2.4), quat: FLAT_DOWN };
       moveTo(L.obj, target.pos, target.quat, { dur: 0.5, arc: 0.8, then: () => scene.remove(L.obj) });
     }
@@ -324,5 +344,5 @@ export async function createCardTable(host, { face, onTap, felt = ['#1f7e43', '#
     for (const G of groups.values()) scene.remove(G.sprite);
     live.clear(); groups.clear(); moves.length = 0;
   }
-  return { set, reset, fly, setView: (v) => { view = { ...view, ...v }; fitCamera(); }, shoe };
+  return { set, reset, fly, setView: (v) => { view = { ...view, ...v }; fitCamera(); }, shoe, moving: () => moves.filter((m) => m.t >= 0 && m.p0.distanceTo(m.p1) > 0.05).length };
 }

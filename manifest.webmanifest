@@ -2,7 +2,7 @@
   "name": "VersusX",
   "short_name": "VersusX",
   "description": "Head-to-head games: ranked, with friends, for stakes.",
-  "start_url": "/",
+  "start_url": "/versusx/",
   "display": "standalone",
   "background_color": "#0b0d12",
   "theme_color": "#0b0d12",

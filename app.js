@@ -962,6 +962,20 @@ function askConfirm(title, text, yes, onYes, { danger = false } = {}) {
     <button class="btn ghost" data-act="close">Cancel</button>`);
 }
 
+// Ludo: are the start squares (where tokens come out) safe? Asked each time a Ludo game is started,
+// with the last answer first. Everything else starts straight away.
+function askLudoRule(tc, go) {
+  if (app.menuGame !== 'ludo') return go(tc);
+  const base = String(tc).replace(/u$/, ''), unsafe = String(tc).endsWith('u');
+  app.onLudoRule = (safe) => { closeModal(); go(safe ? base : `${base}u`); };
+  openModal('ludoRule', `
+    <h2>Start squares safe?</h2>
+    <p class="muted">The square where each colour's tokens come out. ★ squares are always safe.</p>
+    <button class="btn ${unsafe ? 'ghost' : ''}" data-ludorule="safe">🛡️ Safe: nobody can be eaten there</button>
+    <button class="btn ${unsafe ? '' : 'ghost'}" data-ludorule="unsafe">⚔️ Not safe: tokens can be eaten there too</button>
+    <button class="btn ghost" data-act="close">Cancel</button>`);
+}
+
 function postOffer() {
   const w = app.wallet;
   if (!w?.signedIn) return openSignIn(postOffer);
@@ -1059,7 +1073,7 @@ function showChallenge({ code, joined = 1, seats = 2 }) {
   $('#challengeWait').textContent = seats > 2
     ? `${joined}/${seats} players in. Starts when everyone has joined…`
     : 'Waiting for your friend to open it…';
-  const url = `${location.origin}/?join=${code}`;
+  const url = `${location.origin}/versusx/?join=${code}`;
   app.challengeUrl = url;
   $('#challengeLink').value = url;
   const text = `Play me in ${meta(app.menuGame).name} on VersusX ⚔️ ${url}`;
@@ -1104,7 +1118,34 @@ function onMatch(msg) {
   if (msg.game === 'draft') buildBoard();
   render();
   if (fresh) sound('end');
+  if (fresh && msg.game === 'ludo') toast(msg.state.safeStart === false ? '⚔️ Start squares are NOT safe this game' : '🛡️ Start squares are safe this game');
 }
+
+// 3D from the first frame: a game opens in its 3D look straight away ("Loading 3D…" in the stage while the
+// scene builds) instead of showing the flat board first. Only if 3D can't start does the flat one appear.
+const TABLE_3D = {
+  draft: ['.boardWrap', '#draft3d'], blackjack: ['#bjTable', '#bj3d'], whot: ['#whotTable', '#whot3d'], jackpot: ['#jpTable', '#jp3d'],
+  connect4: ['#c4Table', '#c43d'], archery: ['#arStage', '#ar3d'], chess: ['#chessTable', '#chess3d'], ludo: ['#ludoTable', '#ludo3d'],
+  pool: ['#poolTable', '#pool3d'], hoops: ['#hoopsStage', '#hoops3d'], tanks: ['#tanksTable', '#tanks3d'],
+};
+const HAS_GL = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
+let wait3dTimer = null;
+function open3d(game) {
+  clearInterval(wait3dTimer);
+  const [tableSel, hostSel] = TABLE_3D[game] || [];
+  if (!tableSel || !HAS_GL) return;
+  const table = $(tableSel), host = $(hostSel), t0 = Date.now();
+  if (host.querySelector('canvas')) return table.classList.add('is3d');
+  table.classList.add('is3d', 'wait3d');
+  wait3dTimer = setInterval(() => {
+    if (host.querySelector('canvas')) { table.classList.remove('wait3d'); clearInterval(wait3dTimer); }
+    else if (Date.now() - t0 > 20_000) { table.classList.remove('wait3d', 'is3d'); clearInterval(wait3dTimer); } // 3D never came: flat it is
+  }, 150);
+}
+// fetch the 3D code early (while the player is still on the home or games page) so tables open at once
+const warm3d = () => ['/versusx/three-kit.js', '/versusx/board3d.js', '/versusx/cards3d.js', '/versusx/whot3d.js', '/versusx/c4-3d.js', '/versusx/archery3d.js', '/versusx/pool3d.js', '/versusx/hoops3d.js', '/versusx/tanks3d.js', '/versusx/ludo-3d.js']
+  .forEach((p, i) => setTimeout(() => import(p).catch(() => {}), i * 300));
+if (HAS_GL) setTimeout(() => (window.requestIdleCallback || ((f) => f()))(warm3d), 2000);
 
 function setLayout(game) {
   $('.boardWrap').classList.toggle('hidden', game !== 'draft');
@@ -1118,6 +1159,7 @@ function setLayout(game) {
   $('#barTop').classList.toggle('hidden', game === 'jackpot' || game === 'racing'); // the table (or the race view) shows every seat itself
   $('.arena').classList.toggle('race', game === 'racing');
   $('.arena').classList.toggle('cards', game !== 'draft'); // only the square board needs sizing by screen height
+  open3d(game);
 }
 
 // ---------- moves ----------
@@ -1389,7 +1431,7 @@ function draft3d(data) {
       $('.boardWrap').classList.toggle('is3d', !!v);
       if (v && d3.last) v.set(d3.last);
     })
-    .catch((e) => { console.warn('3D draughts unavailable', e); d3.failed = true; });
+    .catch((e) => { console.warn('3D draughts unavailable', e); d3.failed = true; $('.boardWrap').classList.remove('is3d', 'wait3d'); });
 }
 
 function render(prevBoard, move) {
@@ -1742,7 +1784,7 @@ function whot3d(data) {
       if (v) viewSwitch('whot', $('#whotTable'));
       if (v && w3.last) v.set(w3.last);
     })
-    .catch((e) => { console.warn('3D Whot unavailable', e); w3.failed = true; });
+    .catch((e) => { console.warn('3D Whot unavailable', e); w3.failed = true; $('#whotTable').classList.remove('is3d', 'wait3d'); });
 }
 
 // the money on the table, in tokens
@@ -1824,20 +1866,24 @@ function jackpot3d(g, st, { canPass, match }) {
   const prevOf = (side) => (st.lastPass?.to === side && !st.lastPass.fresh ? (st.lastPass.from === g.you ? 'me' : st.lastPass.from) : 'pile');
   const fresh = g.jp3dRound == null || st.round < g.jp3dRound || st.events.some((e) => e.type === 'redeal' && e.at > (g.jp3dAt || 0));
   g.jp3dRound = st.round; g.jp3dAt = Math.max(g.jp3dAt || 0, ...st.events.map((e) => e.at || 0));
+  // my cards keep their places: a card I pass leaves a gap, and the card I get fills it, so only one card
+  // ever moves (the passed one, flying from seat to seat)
+  const SLOTS = Math.max(5, st.hand.length);
+  const place = fresh ? [] : (g.jpSlots || []).map((c) => (c && st.hand.includes(c) ? c : null));
+  for (const c of st.hand) if (!place.includes(c)) { const k = place.findIndex((x, i) => !x && i < SLOTS); k >= 0 ? (place[k] = c) : place.push(c); }
+  g.jpSlots = place;
   const groups = [{
-    id: 'me', pose: 'hand', x: 0, z: 3.5, spread: narrow ? 0.6 : 0.85,
-    cards: st.hand.map((c) => ({ key: c, card: c, can: canPass, quiet: true, hi: match.has(c), from: fresh ? 'pile' : prevOf(g.you) })),
+    id: 'me', pose: 'hand', x: 0, z: 3.5, spread: narrow ? 0.6 : 0.85, slots: Math.max(SLOTS, place.length),
+    cards: st.hand.map((c) => ({ key: c, card: c, slot: place.indexOf(c), can: canPass, quiet: true, hi: match.has(c), from: fresh ? 'pile' : prevOf(g.you) })),
   }];
-  // one card moves per pass: it is shown arriving at the next seat (from the passer), never also leaving,
-  // so a pass never looks like two cards
   const gone = {};
-  g.jp3dHand = [...st.hand];
   order.forEach((side, i) => {
     const a = -Math.PI / 2 - (Math.PI * (i + 0.5)) / order.length; // left, round the top, to the right
     const n = st.counts[side], passing = side === st.turn;
     groups.push({
       id: side, pose: 'seat', angle: a, x: Math.sin(a) * RX, z: Math.cos(a) * RZ,
       label: `${nameOf(g, side)}${side === st.partner ? ' · partner' : ''}${passing ? ' · passing…' : ''}`, labelColor: TEAM_COL[st.teams[side]] || '#ffffff',
+      slots: Math.max(5, n),
       cards: Array.from({ length: n }, (_, j) => ({ key: `${side}:${j}`, card: null, from: fresh ? 'pile' : prevOf(side) })),
     });
   });
@@ -1847,7 +1893,7 @@ function jackpot3d(g, st, { canPass, match }) {
       shoe: false, face: m.drawPlaying,
       onTap: (key) => jpMove({ action: 'pass', card: key }),
     })),
-  }, { groups, gone, pile: st.pile, pileAt: [0, -0.2] });
+  }, { groups, gone, goneTo: 'pile', pile: st.pile, pileAt: [0, -0.2] });
 }
 
 function renderJackpot() {
@@ -2336,7 +2382,7 @@ function navTo(id) {
 }
 
 // your invite link (with your code once we know it)
-const inviteLink = () => `${location.origin}/${app.refCode ? `?ref=${app.refCode}` : ''}`;
+const inviteLink = () => `${location.origin}/versusx/${app.refCode ? `?ref=${app.refCode}` : ''}`;
 
 // Invite & earn: your link, how much you've made, and your tier
 function renderReferrals(r) {
@@ -2700,7 +2746,7 @@ function googleRedirect() {
   const state = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
   try { sessionStorage.setItem('vx_g', JSON.stringify({ state, link: !!app.linking })); } catch {}
   const q = new URLSearchParams({
-    client_id: c.googleClientId, redirect_uri: `${location.origin}/`, response_type: 'id_token', scope: 'openid email',
+    client_id: c.googleClientId, redirect_uri: `${location.origin}/versusx/`, response_type: 'id_token', scope: 'openid email',
     nonce: state, state, prompt: 'select_account',
   });
   location.href = `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
@@ -3175,7 +3221,7 @@ function view3d(name, { table, load }, data) {
       if (view) viewSwitch(name, $(table));
       if (view && v.last) view.set(v.last);
     })
-    .catch((e) => { console.warn(`3D ${name} unavailable`, e); v.failed = true; });
+    .catch((e) => { console.warn(`3D ${name} unavailable`, e); v.failed = true; $(table).classList.remove('is3d', 'wait3d'); });
   return null;
 }
 
@@ -3409,7 +3455,7 @@ function arLoop() {
     ar.raf = requestAnimationFrame(arLoop);
   }
 }
-const ar3dOn = () => $('#arStage').classList.contains('is3d');
+const ar3dOn = () => !!views3d.archery?.view && $('#arStage').classList.contains('is3d');
 // 3D: the finger steers the sight from the middle of the target (slowly, for fine aim); flat: point at the target
 function arSteer(e) {
   if (!ar3dOn()) return arUnits(e);
@@ -3779,7 +3825,13 @@ document.addEventListener('click', async (e) => {
     return renderMenu();
   }
   if (t.dataset.bot) { app.botLevel = t.dataset.bot; return markLevel(); }
-  if (t.id === 'practiceStart') { t.disabled = true; setTimeout(() => { t.disabled = false; }, 1500); return send({ type: 'practice', game: app.menuGame, tc: app.botTc, level: app.botLevel || 'easy' }); }
+  if (t.dataset.ludorule) return app.onLudoRule?.(t.dataset.ludorule === 'safe');
+  if (t.id === 'practiceStart') {
+    return askLudoRule(app.botTc, (tc) => {
+      app.botTc = tc; t.disabled = true; setTimeout(() => { t.disabled = false; }, 1500);
+      send({ type: 'practice', game: app.menuGame, tc, level: app.botLevel || 'easy' });
+    });
+  }
   if (t.dataset.follow) return send({ type: 'follow', userId: Number(t.dataset.follow) });
   if (t.dataset.unfollow) return send({ type: 'unfollow', userId: Number(t.dataset.unfollow) });
   if (t.dataset.bell) {
@@ -3831,8 +3883,8 @@ document.addEventListener('click', async (e) => {
       if (app.searching) send({ type: 'unqueue' });
       if (app.searching?.stake) toast('Search cancelled. Your VX was refunded.');
       return stopSearch();
-    case 'offerBtn': return postOffer();
-    case 'findBtn': return startSearch(app.rankTc);
+    case 'offerBtn': return askLudoRule(app.offerTc, (tc) => { app.offerTc = tc; postOffer(); });
+    case 'findBtn': return askLudoRule(app.rankTc, (tc) => { app.rankTc = tc; startSearch(tc); });
     case 'challengeBtn': return send({ type: 'challenge', game: app.menuGame, tc: app.friendTc });
     case 'copyBtn':
       try { await navigator.clipboard.writeText(app.challengeUrl); toast('Link copied'); } catch { $('#challengeLink').select(); }
@@ -4148,3 +4200,6 @@ show('home');
 connect();
 
 $('#rpSlider').addEventListener('input', (e) => { replayStop(); replayGo(Number(e.target.value)); });
+
+// local testing only: lets an automated test read the game and send moves through this page
+if (['localhost', '127.0.0.1'].includes(location.hostname)) window.__vx = { app, send, views3d };
