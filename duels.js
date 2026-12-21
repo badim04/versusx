@@ -32,144 +32,190 @@ function scoreStrip(g, scores, { label = '', turn = null } = {}) {
 }
 
 // ============================== ROCK PAPER SCISSORS ==============================
+// a 3D view that outlives the table it sits in: its box is moved into each new match's table
+const views = {};
+function view3d(name, make) {
+  const v = (views[name] ||= { box: Object.assign(document.createElement('div'), { className: `d3box ${name}` }), view: null, failed: false });
+  v.loading ||= import('/versusx/duel3d.js').then((m) => make(m, v.box)).then((x) => { v.view = x; v.failed = !x; if (x) v.ready?.(); }).catch((e) => { console.warn(`3D ${name} unavailable`, e); v.failed = true; v.ready?.(); });
+  return v;
+}
+
 const HAND = { rock: '✊', paper: '✋', scissors: '✌️' };
 const NAME = { rock: 'Rock', paper: 'Paper', scissors: 'Scissors' };
+const BEATS_TEXT = { rock: 'Rock crushes scissors', paper: 'Paper wraps rock', scissors: 'Scissors cut paper' };
 function renderRps() {
-  const g = game(), st = g.state;
+  const g = game(), st = g.state, o = opp(g);
   ctx.renderBars();
-  shell(g, `
-    <div class="dStrip" id="rpsStrip"></div>
-    <div class="rpsArena">
-      <div class="rpsHand me" id="rpsMe"><span>?</span><small>You</small></div>
-      <div class="rpsVs" id="rpsVs">VS</div>
-      <div class="rpsHand them" id="rpsThem"><span>?</span><small id="rpsThemName"></small></div>
+  const built = shell(g, `
+    <div class="rpsStage" id="rpsStage">
+      <div class="rpsScore"><span class="mine"><small>You</small><b id="rpsMeN">0</b></span><i id="rpsTo"></i><span class="them"><small id="rpsThemName"></small><b id="rpsThemN">0</b></span></div>
+      <div class="rpsFlat" id="rpsFlat"><span id="rpsFlatMe">✊</span><span id="rpsFlatThem">✊</span></div>
+      <div class="rpsVs" id="rpsVs"></div>
+      <div class="rpsDots" id="rpsDots"></div>
     </div>
-    <div class="rpsPicks" id="rpsPicks">${Object.keys(HAND).map((p) => `<button class="rpsPick" data-rps="${p}"><span>${HAND[p]}</span><b>${NAME[p]}</b></button>`).join('')}</div>
-    <div class="rpsDots" id="rpsDots"></div>`);
-  const o = opp(g), last = st.history.at(-1);
-  $('#rpsStrip').innerHTML = scoreStrip(g, st.wins, { label: `First to ${st.target}` });
-  // a throw just finished: count it in (rock… paper… scissors…), then show both hands
-  const seen = g.rpsSeen ?? st.history.length;
+    <div class="rpsPicks" id="rpsPicks">${Object.keys(HAND).map((p) => `<button class="rpsPick p-${p}" data-rps="${p}" aria-label="${NAME[p]}"><span>${HAND[p]}</span><b>${NAME[p]}</b></button>`).join('')}</div>`);
+  const v3 = view3d('hands', (m, box) => m.createHands(box));
+  v3.ready = () => { if (game()?.game === 'rps') renderRps(); };
+  if (built) $('#rpsStage').prepend(v3.box);
+  $('#rpsStage').classList.toggle('has3d', !!v3.view);
+  $('#rpsStage').classList.toggle('flat', v3.failed);
+
+  const last = st.history.at(-1), seen = g.rpsSeen ?? st.history.length;
   const fresh = st.history.length > seen && last;
   g.rpsSeen = st.history.length;
-  const showHands = (h) => {
-    const mine = h.picks[g.you], theirs = h.picks[o];
-    $('#rpsMe').innerHTML = `<span>${HAND[mine]}</span><small>You · ${NAME[mine]}</small>`;
-    $('#rpsThem').innerHTML = `<span>${HAND[theirs]}</span><small>${esc(ctx.nameOf(g, o))} · ${NAME[theirs]}</small>`;
-    $('#rpsMe').className = `rpsHand me ${h.winner === g.you ? 'win' : h.winner ? 'lose' : 'tie'}`;
-    $('#rpsThem').className = `rpsHand them ${h.winner === o ? 'win' : h.winner ? 'lose' : 'tie'}`;
-    $('#rpsVs').textContent = h.winner === g.you ? 'WIN' : h.winner ? 'LOSS' : 'TIE';
-    $('#rpsVs').className = `rpsVs ${h.winner === g.you ? 'win' : h.winner ? 'lose' : ''}`;
+  const busy = Date.now() < (g.rpsBusyUntil || 0);
+  const say = (text, cls = '') => { $('#rpsVs').textContent = text; $('#rpsVs').className = `rpsVs ${cls}`; };
+  // the score and the history only move once the hands have been shown
+  const score = (h) => {
+    const wins = Object.fromEntries(g.sides.map((s) => [s, h.filter((x) => x.winner === s).length]));
+    $('#rpsMeN').textContent = wins[g.you]; $('#rpsThemN').textContent = wins[o];
+    $('#rpsDots').innerHTML = h.slice(-8).map((x) => `<span class="${x.winner === g.you ? 'w' : x.winner ? 'l' : 't'}">${HAND[x.picks[g.you]]}${HAND[x.picks[o]]}</span>`).join('');
+  };
+  $('#rpsTo').textContent = `first to ${st.target}`;
+  $('#rpsThemName').textContent = ctx.nameOf(g, o);
+  const reveal = () => {
+    if (game() !== g) return;
+    const win = last.winner === g.you, lost = last.winner && !win;
+    score(st.history);
+    say(!last.winner ? 'Tie! Throw again' : BEATS_TEXT[last.picks[last.winner]], win ? 'win' : lost ? 'lose' : 'tie');
+    ctx.sound(win ? 'capture' : lost ? 'move' : 'card');
+    try { navigator.vibrate?.(win ? [30, 40, 60] : 30); } catch {}
   };
   if (fresh) {
-    // count it in, then show both hands for a moment
-    g.rpsBusyUntil = Date.now() + 820 + 1700;
-    $('#rpsMe').className = 'rpsHand me shake'; $('#rpsThem').className = 'rpsHand them shake';
-    $('#rpsMe').innerHTML = '<span>✊</span><small>You</small>'; $('#rpsThem').innerHTML = `<span>✊</span><small>${esc(ctx.nameOf(g, o))}</small>`;
-    ['ROCK…', 'PAPER…', 'SCISSORS!'].forEach((w, i) => setTimeout(() => { if (game() === g) { $('#rpsVs').textContent = w; $('#rpsVs').className = 'rpsVs count'; } }, i * 260));
-    setTimeout(() => {
-      if (game() !== g) return;
-      showHands(last);
-      ctx.sound(last.winner === g.you ? 'capture' : last.winner ? 'move' : 'card');
-      if (!st.result) ctx.bigPop(last.winner === g.you ? 'YOU WIN THE THROW' : last.winner ? 'THEY WIN THE THROW' : 'TIE: THROW AGAIN', !!last.winner && last.winner !== g.you);
-    }, 820);
-    setTimeout(() => { if (game() === g && !g.state.result) renderRps(); }, 820 + 1750);
-  } else if (Date.now() >= (g.rpsBusyUntil || 0)) {
-    // waiting for the next throw: your hand shows your choice, theirs a question mark (or a tick when ready)
-    if (st.result && last) showHands(last);
-    else {
-      $('#rpsMe').className = 'rpsHand me'; $('#rpsThem').className = `rpsHand them ${st.ready[o] ? 'ready' : ''}`;
-      $('#rpsMe').innerHTML = `<span>${st.mine ? HAND[st.mine] : '?'}</span><small>${st.mine ? `You · ${NAME[st.mine]}` : 'You'}</small>`;
-      $('#rpsThem').innerHTML = `<span>${st.ready[o] ? '✔' : '?'}</span><small>${esc(ctx.nameOf(g, o))}${st.ready[o] ? ' · ready' : ''}</small>`;
-      $('#rpsVs').textContent = 'VS'; $('#rpsVs').className = 'rpsVs';
+    const hold = 2350; // three beats, the clash, and a moment to take it in
+    g.rpsBusyUntil = Date.now() + hold;
+    const mine = last.picks[g.you], theirs = last.picks[o], win = last.winner === g.you ? 'me' : last.winner ? 'them' : null;
+    ['ROCK…', 'PAPER…', 'SCISSORS…'].forEach((w, i) => setTimeout(() => { if (game() === g) { say(w, 'count'); ctx.sound('card'); } }, i * 260));
+    let shown = false;
+    const once = () => { if (!shown) { shown = true; reveal(); } };
+    if (v3.view && !document.hidden) v3.view.throw(mine, theirs, win, once);
+    $('#rpsFlatMe').textContent = $('#rpsFlatThem').textContent = '✊';
+    $('#rpsFlat').classList.add('shake');
+    setTimeout(() => { if (game() !== g) return; $('#rpsFlat').classList.remove('shake'); $('#rpsFlatMe').textContent = HAND[mine]; $('#rpsFlatThem').textContent = HAND[theirs]; once(); }, 830);
+    setTimeout(() => { if (game() === g) renderRps(); }, hold + 30);
+  } else if (!busy) {
+    score(st.history);
+    if (!st.result) {
+      v3.view?.idle(st.mine, st.ready[o]);
+      $('#rpsFlatMe').textContent = st.mine ? HAND[st.mine] : '✊'; $('#rpsFlatThem').textContent = '✊';
+      say(st.mine ? 'Locked in' : st.ready[o] ? `${ctx.nameOf(g, o)} is ready` : 'Pick your throw', st.mine ? '' : 'ask');
     }
   }
-  const can = !g.ended && !st.result && !st.mine && !g.pending;
+  const can = !g.ended && !st.result && !st.mine && !g.pending && !(busy || fresh);
+  $('#rpsPicks').classList.toggle('live', can);
   for (const b of document.querySelectorAll('[data-rps]')) { b.disabled = !can; b.classList.toggle('on', st.mine === b.dataset.rps); }
-  $('#rpsDots').innerHTML = st.history.map((h, i) => `<span class="${h.winner === g.you ? 'w' : h.winner ? 'l' : 't'}" title="Throw ${i + 1}">${HAND[h.picks[g.you]]}</span>`).join('');
-  status(g.ended ? 'Game over' : st.mine ? `You threw ${NAME[st.mine]}. Waiting for ${ctx.nameOf(g, o)}…` : 'Pick your throw', !st.mine && !g.ended);
+  status(g.ended ? 'Game over' : busy || fresh ? '' : st.mine ? `Waiting for ${ctx.nameOf(g, o)}…` : 'Your throw', can);
   ctx.renderPot();
 }
 
 // ============================== NUMBER DUEL ==============================
+const touch = matchMedia('(pointer: coarse)').matches;
 function renderNum() {
   const g = game(), st = g.state, o = opp(g);
   ctx.renderBars();
-  shell(g, `
-    <div class="dStrip" id="numStrip"></div>
-    <div class="numCoin hidden" id="numCoin"><div class="coin" id="coinFace">🪙</div><p id="coinText"></p></div>
-    <div class="numPick" id="numPick">
-      <h3>Hide your number</h3><p class="muted">Pick any whole number from 0 to ${st.max}. ${esc(ctx.nameOf(g, o))} has to find it.</p>
-      <div class="numRow"><input id="numHide" type="number" inputmode="numeric" min="0" max="${st.max}" placeholder="0 – ${st.max}" aria-label="Your secret number">
-        <button class="btn ghost small" id="numRand" type="button">🎲 Random</button></div>
-      <button class="btn big" id="numHideBtn">Hide it</button>
-      <p class="numWait" id="numPickWait"></p>
+  const built = shell(g, `
+    <div class="numCoin hidden" id="numCoin"><p id="coinText"></p></div>
+    <div class="numPick" id="numPick"><h3>Hide your number</h3><p class="muted">0 to ${st.max}. ${esc(ctx.nameOf(g, o))} has to find it.</p></div>
+    <div class="numCols hidden" id="numPlay">
+      <div class="numCol mine"><h4>Their number is</h4><div class="numRange" id="numRangeMe"></div><ol class="numList" id="numListMe"></ol></div>
+      <div class="numCol theirs"><h4 id="numTheirsH"></h4><div class="numRange" id="numRangeThem"></div><ol class="numList" id="numListThem"></ol></div>
     </div>
-    <div class="numPlay hidden" id="numPlay">
-      <div class="numCols">
-        <div class="numCol mine"><h4>Find their number</h4><div class="numRange" id="numRangeMe"></div><ol class="numList" id="numListMe"></ol></div>
-        <div class="numCol theirs"><h4 id="numTheirsH"></h4><div class="numRange" id="numRangeThem"></div><ol class="numList" id="numListThem"></ol></div>
-      </div>
-      <div class="numGuess" id="numGuessBox">
-        <input id="numIn" type="number" inputmode="numeric" min="0" max="${st.max}" aria-label="Your guess">
-        <button class="btn" id="numGo">Guess</button>
-        <button class="btn ghost small" id="numMid" type="button">Middle</button>
-      </div>
-    </div>`);
-  $('#numStrip').innerHTML = scoreStrip(g, Object.fromEntries(g.sides.map((s) => [s, st.guesses[s].filter((x) => x.hint !== 'skip').length])), { label: `0 to ${st.max} · guesses`, turn: st.turn });
+    <div class="numEntry" id="numEntry">
+      <div class="numShow"><button class="numAlt" id="numAlt" type="button"></button>
+        <input id="numIn" type="text" inputmode="${touch ? 'none' : 'numeric'}" ${touch ? 'readonly' : ''} maxlength="${String(st.max).length}" placeholder="?" autocomplete="off" aria-label="Number">
+        <button class="numAlt" id="numBack" type="button" data-nk="back" aria-label="Delete">⌫</button></div>
+      <div class="numPad" id="numPad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', ''].map((k) => (k ? `<button type="button" data-nk="${k}">${k}</button>` : '<i></i>')).join('')}</div>
+      <button class="btn big" id="numGo" type="button"></button>
+    </div>
+    <p class="numWait" id="numWait"></p>`);
+  const v3 = view3d('coin', (m, box) => m.createCoin(box));
+  if (built) $('#numCoin').prepend(v3.box);
   const picking = st.phase === 'pick';
   $('#numPick').classList.toggle('hidden', !picking);
   $('#numPlay').classList.toggle('hidden', picking);
+  const busy = Date.now() < (g.numBusyUntil || 0);
+  const can = !g.ended && !st.result && !g.pending && !busy && (picking ? st.mine == null : st.turn === g.you);
+  $('#numEntry').classList.toggle('off', !can);
+  $('#numAlt').textContent = picking ? '🎲' : '½';
+  $('#numAlt').setAttribute('aria-label', picking ? 'Random number' : 'The middle of what is left');
+  for (const b of $('#numEntry').querySelectorAll('button')) b.disabled = !can;
+  if (can && !touch && document.activeElement !== $('#numIn')) $('#numIn').focus();
   if (picking) {
-    $('#numHideBtn').disabled = st.mine != null || g.ended || g.pending;
-    $('#numHide').disabled = st.mine != null || g.ended;
-    $('#numPickWait').textContent = st.mine != null
-      ? `Your number is ${st.mine}. ${st.hidden[o] ? '' : `Waiting for ${ctx.nameOf(g, o)} to hide theirs…`}`
-      : st.hidden[o] ? `${ctx.nameOf(g, o)} has hidden theirs.` : '';
+    numShow();
+    $('#numWait').textContent = st.mine != null ? `Yours is ${st.mine}. ${st.hidden[o] ? '' : `Waiting for ${ctx.nameOf(g, o)}…`}` : st.hidden[o] ? `${ctx.nameOf(g, o)} has hidden theirs` : '';
     status(g.ended ? 'Game over' : st.mine == null ? 'Hide your number' : `Waiting for ${ctx.nameOf(g, o)}…`, st.mine == null && !g.ended);
     ctx.renderPot();
     return;
   }
-  // the coin flip, once, when guessing starts
+  // the coin toss, once, when guessing starts (not when you come back to a game already under way)
   if (g.numCoin !== g.id) {
     g.numCoin = g.id;
-    const c = $('#numCoin');
-    c.classList.remove('hidden');
-    $('#coinFace').className = 'coin flip';
-    $('#coinText').textContent = 'Flipping a coin for who goes first…';
-    setTimeout(() => { if (game() === g) { $('#coinText').textContent = st.first === g.you ? 'You go first!' : `${ctx.nameOf(g, o)} goes first`; ctx.sound('card'); } }, 1100);
-    setTimeout(() => { if (game() === g) c.classList.add('hidden'); }, 2600);
+    if (!st.guesses[g.you].length && !st.guesses[o].length) {
+      const c = $('#numCoin'), text = st.first === g.you ? 'You go first!' : `${ctx.nameOf(g, o)} goes first`;
+      c.classList.remove('hidden');
+      g.numBusyUntil = Date.now() + 2500;
+      $('#coinText').textContent = 'Who goes first?';
+      const land = () => { if (game() === g && $('#coinText').textContent !== text) { $('#coinText').textContent = text; ctx.sound('capture'); } };
+      const go = () => v3.view?.toss('YOU', ctx.nameOf(g, o).slice(0, 10).toUpperCase(), st.first === g.you, land);
+      if (v3.view) requestAnimationFrame(go); else v3.ready = go;
+      setTimeout(land, 1600);
+      setTimeout(() => { if (game() === g) { c.classList.add('hidden'); renderNum(); } }, 2530);
+      return renderNum();
+    }
   }
   const range = (b, list, secret) => {
     const lo = (b.lo / st.max) * 100, hi = ((b.hi + 1) / (st.max + 1)) * 100;
     const marks = list.filter((x) => x.n != null).map((x) => `<i class="${x.hint}" style="left:${(x.n / st.max) * 100}%"></i>`).join('');
-    return `<div class="bar"><div class="left" style="left:${lo}%;width:${Math.max(0.6, hi - lo)}%"></div>${marks}${secret != null ? `<i class="secret" style="left:${(secret / st.max) * 100}%"></i>` : ''}</div>
-      <div class="ends"><span>0</span><b>${b.lo > b.hi ? '—' : b.lo === b.hi ? b.lo : `${b.lo} – ${b.hi}`}</b><span>${st.max}</span></div>`;
+    return `<b class="span">${b.lo >= b.hi ? b.lo : `${b.lo}<em>to</em>${b.hi}`}</b><div class="bar"><div class="left" style="left:${lo}%;width:${Math.max(1.5, hi - lo)}%"></div>${marks}${secret != null ? `<i class="secret" style="left:${(secret / st.max) * 100}%"></i>` : ''}</div>`;
   };
-  const line = (x) => `<li class="${x.hint}">${x.n == null ? '<em>out of time</em>' : `<b>${x.n}</b>`}<span>${x.hint === 'higher' ? '⬆ higher' : x.hint === 'lower' ? '⬇ lower' : x.hint === 'right' ? '🎯 found it' : ''}</span></li>`;
+  const line = (x) => `<li class="${x.hint}">${x.n == null ? '<em>out of time</em>' : `<b>${x.n}</b>`}<span>${x.hint === 'higher' ? '▲ higher' : x.hint === 'lower' ? '▼ lower' : x.hint === 'right' ? '🎯' : ''}</span></li>`;
   $('#numRangeMe').innerHTML = range(st.bounds[g.you], st.guesses[g.you], st.theirs);
-  $('#numListMe').innerHTML = [...st.guesses[g.you]].reverse().map(line).join('') || '<li class="empty">No guesses yet</li>';
-  $('#numTheirsH').textContent = `${ctx.nameOf(g, o)} looking for your ${st.mine}`;
+  $('#numListMe').innerHTML = [...st.guesses[g.you]].reverse().map(line).join('');
+  $('#numTheirsH').textContent = `They think your ${st.mine} is`;
   $('#numRangeThem').innerHTML = range(st.bounds[o], st.guesses[o], st.mine);
-  $('#numListThem').innerHTML = [...st.guesses[o]].reverse().map(line).join('') || '<li class="empty">No guesses yet</li>';
-  const mine = !g.ended && !st.result && st.turn === g.you && !g.pending;
-  $('#numGuessBox').classList.toggle('off', !mine);
-  for (const el of ['#numIn', '#numGo', '#numMid']) $(el).disabled = !mine;
-  if (mine && document.activeElement !== $('#numIn') && matchMedia('(pointer: fine)').matches) $('#numIn').focus();
-  // fresh hint for my last guess: a quick pop
+  $('#numListThem').innerHTML = [...st.guesses[o]].reverse().map(line).join('');
+  numShow();
+  // fresh answer to my last guess: a quick pop
   const myLast = st.guesses[g.you].at(-1), n = st.guesses[g.you].length;
-  if (g.numSeen != null && n > g.numSeen && myLast && myLast.hint !== 'skip') ctx.bigPop(myLast.hint === 'right' ? '🎯 FOUND IT' : myLast.hint === 'higher' ? '⬆ HIGHER' : '⬇ LOWER', false);
+  if (g.numSeen != null && n > g.numSeen && myLast && myLast.hint !== 'skip') { ctx.bigPop(myLast.hint === 'right' ? '🎯 FOUND IT' : myLast.hint === 'higher' ? '▲ HIGHER' : '▼ LOWER', false); ctx.sound(myLast.hint === 'right' ? 'capture' : 'move'); }
   g.numSeen = n;
+  $('#numWait').textContent = '';
   status(g.ended ? 'Game over'
-    : st.found === g.you ? `You found it! ${ctx.nameOf(g, o)} gets one last turn to draw level…`
-    : st.found ? `${ctx.nameOf(g, o)} found your number. Last chance: find theirs to draw!`
-    : mine ? 'Your guess' : `${ctx.nameOf(g, o)} is guessing…`, mine);
+    : st.found === g.you ? `Found it! ${ctx.nameOf(g, o)} gets one last turn…`
+    : st.found ? 'They found yours. Last chance: find theirs to draw!'
+    : can ? 'Your guess' : `${ctx.nameOf(g, o)} is guessing…`, can);
   ctx.renderPot();
 }
+const numVal = () => { const t = $('#numIn').value.replace(/\D/g, ''); return t === '' ? null : Number(t); };
+// the button says exactly what it will do
+function numShow() {
+  const g = game(), v = numVal(), pick = g.state.phase === 'pick';
+  $('#numGo').textContent = v == null ? (pick ? 'Pick a number' : 'Type your guess') : pick ? `Hide ${v}` : `Guess ${v}`;
+  $('#numGo').classList.toggle('empty', v == null);
+}
+function numKey(k) {
+  const g = game(), el = $('#numIn');
+  if (k === 'back') el.value = el.value.slice(0, -1);
+  else {
+    const next = String(Number(el.value + k)); // no leading zeros
+    if (Number(next) > g.state.max) return numNo(`The highest is ${g.state.max}`);
+    el.value = next;
+  }
+  try { navigator.vibrate?.(8); } catch {}
+  numShow();
+}
+function numNo(text) {
+  const el = $('#numIn');
+  el.classList.remove('no'); void el.offsetWidth; el.classList.add('no');
+  if (text) ctx.toast(text);
+}
 function numGuess() {
-  const g = game(), v = Number($('#numIn').value);
-  if ($('#numIn').value === '' || !Number.isInteger(v) || v < 0 || v > g.state.max) return ctx.toast(`Type a whole number from 0 to ${g.state.max}`);
-  if (send({ action: 'guess', n: v })) $('#numIn').value = '';
+  const g = game(), v = numVal(), pick = g.state.phase === 'pick';
+  if (v == null) return numNo();
+  if (v > g.state.max) return numNo(`The highest is ${g.state.max}`);
+  const b = g.state.bounds[g.you];
+  if (!pick && b.lo <= b.hi && (v < b.lo || v > b.hi)) return numNo(b.lo === b.hi ? `It has to be ${b.lo}` : `You already know it's between ${b.lo} and ${b.hi}`);
+  if (send(pick ? { action: 'hide', n: v } : { action: 'guess', n: v })) { $('#numIn').value = ''; ctx.sound('move'); numShow(); }
 }
 
 // ============================== WORD DUEL ==============================
@@ -266,7 +312,7 @@ function renderPic() {
   const can = !g.ended && !st.result && !st.done[g.you] && !g.pending && !revealing && !!(st.pics || st.svg);
   $('#picIn').disabled = !can && !g.pending; $('#picGo').disabled = !can; $('#picPass').disabled = !can;
   if (can && document.activeElement !== $('#picIn') && matchMedia('(pointer: fine)').matches) $('#picIn').focus();
-  status(g.ended ? 'Game over' : st.done[g.you] ? `Waiting for ${ctx.nameOf(g, o)}…` : st.svg ? 'What does the picture say?' : 'Put the pictures together: what word do they make?', can);
+  status(g.ended ? 'Game over' : st.done[g.you] ? `Waiting for ${ctx.nameOf(g, o)}…` : st.svg ? 'What does the picture say?' : 'What word do they make?', can);
   ctx.renderPot();
 }
 
@@ -297,16 +343,10 @@ export function initDuels(c) {
     const t = e.target.closest('button');
     if (!t || t.disabled) return;
     if (t.dataset.rps) { if (send({ action: 'throw', pick: t.dataset.rps })) { ctx.sound('move'); renderRps(); } return; }
-    if (t.dataset.wdk) { send({ action: 'letter', letter: t.dataset.wdk }); return; }
-    if (t.id === 'numRand') { $('#numHide').value = Math.floor(Math.random() * (g.state.max + 1)); return; }
-    if (t.id === 'numHideBtn') {
-      const v = Number($('#numHide').value);
-      if ($('#numHide').value === '' || !Number.isInteger(v) || v < 0 || v > g.state.max) return ctx.toast(`Pick a whole number from 0 to ${g.state.max}`);
-      send({ action: 'hide', n: v });
-      return;
-    }
+    if (t.dataset.wdk) { if (send({ action: 'letter', letter: t.dataset.wdk })) { t.classList.add('sent'); try { navigator.vibrate?.(8); } catch {} } return; }
+    if (t.dataset.nk) return numKey(t.dataset.nk);
+    if (t.id === 'numAlt') { const b = g.state.bounds[g.you], m = g.state.max; $('#numIn').value = g.state.phase === 'pick' ? Math.floor(Math.random() * (m + 1)) : Math.floor((b.lo + b.hi) / 2); return numShow(); }
     if (t.id === 'numGo') return numGuess();
-    if (t.id === 'numMid') { const b = g.state.bounds[g.you]; $('#numIn').value = Math.floor((b.lo + b.hi) / 2); $('#numIn').focus(); return; }
     if (t.id === 'picPass') { send({ action: 'pass' }); return; }
   });
   body.addEventListener('submit', (e) => {
@@ -324,7 +364,8 @@ export function initDuels(c) {
       if (send({ action: 'guess', text: w })) { $('#picIn').value = ''; ctx.sound('move'); }
     }
   });
-  body.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'numIn') { e.preventDefault(); numGuess(); } if (e.key === 'Enter' && e.target.id === 'numHide') { e.preventDefault(); $('#numHideBtn').click(); } });
+  body.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'numIn') { e.preventDefault(); numGuess(); } });
+  body.addEventListener('input', (e) => { if (e.target.id === 'numIn') { e.target.value = e.target.value.replace(/\D/g, ''); numShow(); } });
   // typing a letter on a keyboard plays it in Word Duel (not while typing in a box)
   addEventListener('keydown', (e) => {
     const g = game();

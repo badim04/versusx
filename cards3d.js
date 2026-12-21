@@ -79,9 +79,10 @@ export function label(text, color = '#ffffff') {
   const tex = canvasTexture(1024, 192, (x, w, h) => {
     x.scale(2, 2); w /= 2; h /= 2;
     x.fillStyle = 'rgba(15,20,24,.78)'; x.strokeStyle = color === '#ffffff' ? 'rgba(255,255,255,.35)' : color; x.lineWidth = 3;
-    x.beginPath(); x.roundRect(4, 8, w - 8, h - 16, 36); x.fill(); x.stroke();
-    x.fillStyle = color; x.font = '800 40px Inter, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText(text.length > 26 ? text.slice(0, 25) + '…' : text, w / 2, h / 2 + 2);
+    x.font = '800 44px Inter, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const t = text.length > 24 ? text.slice(0, 23) + '…' : text, pw = Math.min(w - 8, x.measureText(t).width + 44); // the pill hugs its words
+    x.beginPath(); x.roundRect((w - pw) / 2, 10, pw, h - 20, 36); x.fill(); x.stroke();
+    x.fillStyle = color; x.fillText(t, w / 2, h / 2 + 2, pw - 24);
   });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, sizeAttenuation: false }));
   s.scale.set(0.2, 0.0375, 1);
@@ -170,10 +171,10 @@ export async function createCardTable(host, { face, onTap, felt = ['#1f7e43', '#
   if (withShoe) scene.add(shoe);
 
   const moves = [];
-  function moveTo(obj, pos, quat, { dur = 0.45, arc = 0, delay = 0, then } = {}) {
+  function moveTo(obj, pos, quat, { dur = 0.45, arc = 0, delay = 0, scale = 1, then } = {}) {
     let a = moves.find((m) => m.obj === obj);
     if (!a) { a = { obj }; moves.push(a); }
-    Object.assign(a, { p0: obj.position.clone(), q0: obj.quaternion.clone(), p1: pos.clone(), q1: quat.clone(), t: -delay, dur, arc, then });
+    Object.assign(a, { p0: obj.position.clone(), q0: obj.quaternion.clone(), p1: pos.clone(), q1: quat.clone(), s0: obj.scale.x, s1: scale, t: -delay, dur, arc, then });
   }
   const live = new Map(); // key -> { obj, card, group }
   const groups = new Map(); // id -> { label, slots }
@@ -221,6 +222,8 @@ export async function createCardTable(host, { face, onTap, felt = ['#1f7e43', '#
       G.sprite.visible = !!gr.label;
       if (gr.label) {
         relabel(G.sprite, gr.label, gr.labelColor || '#ffffff');
+        const ls = gr.label.length < 6 ? 0.23 : 0.21;
+        G.sprite.scale.set(ls, ls * 0.1875, 1);
         const [lx, lz] = gr.labelAt || [gr.x, gr.z + (gr.pose === 'hand' ? -1.1 : gr.pose === 'seat' ? 0 : 1.05)];
         G.sprite.position.set(lx, gr.pose === 'seat' ? 1.75 : 0.05, lz);
       }
@@ -236,11 +239,11 @@ export async function createCardTable(host, { face, onTap, felt = ['#1f7e43', '#
           L = live.get(reuse); live.delete(reuse);
           if (L.card !== c.card) {
             const obj = makeCard(c.card);
-            obj.position.copy(L.obj.position); obj.quaternion.copy(L.obj.quaternion);
+            obj.position.copy(L.obj.position); obj.quaternion.copy(L.obj.quaternion); obj.scale.copy(L.obj.scale);
             scene.remove(L.obj); scene.add(obj); L.obj = obj; L.card = c.card;
           }
           live.set(c.key, L);
-          moveTo(L.obj, sl.pos, sl.quat, { dur: 0.7, arc: 0.9 });
+          moveTo(L.obj, sl.pos, sl.quat, { dur: 0.7, arc: 0.9, scale: gr.scale || 1 });
         } else if (!L) {
           // a new card: dealt from the shoe, or passed from another seat
           const obj = makeCard(c.card);
@@ -250,15 +253,15 @@ export async function createCardTable(host, { face, onTap, felt = ['#1f7e43', '#
           scene.add(obj);
           L = { obj, card: c.card };
           live.set(c.key, L);
-          moveTo(obj, sl.pos, sl.quat, { dur: 0.55, arc: 0.9, delay: from ? 0.15 : dealt++ * 0.12 });
+          moveTo(obj, sl.pos, sl.quat, { dur: 0.55, arc: 0.9, scale: gr.scale || 1, delay: from ? 0.15 : dealt++ * 0.12 });
         } else if (L.card !== c.card) {
           // turned over: swap the face and spin it around as it settles
           const fresh = makeCard(c.card);
-          fresh.position.copy(L.obj.position); fresh.quaternion.copy(L.obj.quaternion).multiply(Q(0, Math.PI, 0));
+          fresh.position.copy(L.obj.position); fresh.quaternion.copy(L.obj.quaternion).multiply(Q(0, Math.PI, 0)); fresh.scale.copy(L.obj.scale);
           scene.remove(L.obj); scene.add(fresh);
           L.obj = fresh; L.card = c.card;
-          moveTo(fresh, sl.pos, sl.quat, { dur: 0.6, arc: 0.7 });
-        } else moveTo(L.obj, sl.pos, sl.quat, { dur: 0.35 });
+          moveTo(fresh, sl.pos, sl.quat, { dur: 0.6, arc: 0.7, scale: gr.scale || 1 });
+        } else moveTo(L.obj, sl.pos, sl.quat, { dur: 0.35, scale: gr.scale || 1 });
         L.group = gr.id;
         L.obj.userData.key = c.key; L.obj.userData.can = !!c.can;
         L.obj.userData.glow.visible = !!(c.hi || (c.can && !c.quiet));
@@ -302,16 +305,16 @@ export async function createCardTable(host, { face, onTap, felt = ['#1f7e43', '#
   }
 
   // camera: the whole table in view, tilted towards me
-  let view = { look: [0, 0, 0.6], h: 0.8, d: 0.74 };
   function fitCamera() {
     const aspect = camera.aspect || 1;
+    // the taller the screen, the more the table turns into an upright oval, so it always fills the view
+    const k = Math.max(0, Math.min(1, (1.35 - aspect) / 0.6)), sx = 1 - 0.36 * k, sz = 0.82 + 0.04 * k;
+    table.scale.set(sx, 1, sz); rail.scale.set(sx, sz, 1);
     // far enough back that the whole table width fits, even on a narrow phone
-    const hf = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * aspect);
-    const d = Math.max(8.2, 6.8 / Math.max(aspect, 0.55), 5.6 / Math.tan(hf));
-    // on a tall phone screen look down more steeply, so the table fills the height
-    const steep = aspect < 0.8 ? 1.3 : 1;
-    camera.position.set(0, d * view.h * steep, (d * view.d) / steep);
-    camera.lookAt(...view.look);
+    const vf = (camera.fov * Math.PI) / 360, hf = Math.atan(Math.tan(vf) * aspect);
+    const d = Math.max((6.6 * sx) / Math.tan(hf), 5.0 / Math.tan(vf)), tilt = 1.0;
+    camera.position.set(0, Math.sin(tilt) * d, Math.cos(tilt) * d + 0.4);
+    camera.lookAt(0, 0, 0.35);
   }
   st.onFit = fitCamera;
   fitCamera();
@@ -326,6 +329,7 @@ export async function createCardTable(host, { face, onTap, felt = ['#1f7e43', '#
       a.obj.position.lerpVectors(a.p0, a.p1, e);
       a.obj.position.y += Math.sin(Math.PI * k) * a.arc;
       a.obj.quaternion.slerpQuaternions(a.q0, a.q1, e);
+      if (a.s1 != null) a.obj.scale.setScalar(a.s0 + (a.s1 - a.s0) * e);
       if (k >= 1) { moves.splice(i, 1); a.then?.(); }
     }
     glowCan.opacity = 0.75 + Math.sin(now * 5) * 0.25;
@@ -344,5 +348,5 @@ export async function createCardTable(host, { face, onTap, felt = ['#1f7e43', '#
     for (const G of groups.values()) scene.remove(G.sprite);
     live.clear(); groups.clear(); moves.length = 0;
   }
-  return { set, reset, fly, setView: (v) => { view = { ...view, ...v }; fitCamera(); }, shoe, moving: () => moves.filter((m) => m.t >= 0 && m.p0.distanceTo(m.p1) > 0.05).length };
+  return { set, reset, fly, shoe, moving: () => moves.filter((m) => m.t >= 0 && m.p0.distanceTo(m.p1) > 0.05).length };
 }

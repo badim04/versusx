@@ -26,6 +26,7 @@ function opponents(g) {
   const i = sides.indexOf(g.you);
   return [...sides.slice(i + 1), ...sides.slice(0, i)];
 }
+const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const nameOf = (g, side) => g.players[side]?.name || 'Player';
 const colorOf = (p) => p && p.toLowerCase();
 
@@ -1167,7 +1168,7 @@ function open3d(game) {
   }, 150);
 }
 // fetch the 3D code early (while the player is still on the home or games page) so tables open at once
-const warm3d = () => ['/versusx/three-kit.js', '/versusx/board3d.js', '/versusx/cards3d.js', '/versusx/whot3d.js', '/versusx/c4-3d.js', '/versusx/archery3d.js', '/versusx/pool3d.js', '/versusx/hoops3d.js', '/versusx/tanks3d.js', '/versusx/ludo-3d.js']
+const warm3d = () => ['/versusx/three-kit.js', '/versusx/board3d.js', '/versusx/cards3d.js', '/versusx/whot3d.js', '/versusx/c4-3d.js', '/versusx/archery3d.js', '/versusx/pool3d.js', '/versusx/hoops3d.js', '/versusx/tanks3d.js', '/versusx/ludo-3d.js', '/versusx/duel3d.js']
   .forEach((p, i) => setTimeout(() => import(p).catch(() => {}), i * 300));
 if (HAS_GL) setTimeout(() => (window.requestIdleCallback || ((f) => f()))(warm3d), 2000);
 
@@ -1322,7 +1323,7 @@ function onEnd(msg) {
   send({ type: 'profile' });
   // Let the last move play out on the board, call "Game over", then show the final results and the winner.
   // (Blackjack first shows the last round's hands face up.)
-  const settle = g.game === 'blackjack' ? 3200 : g.game === 'ludo' ? 2400 : 1600;
+  const settle = { blackjack: 3200, ludo: 2400, rps: 2900, picture: 2500, wordduel: 2300, numduel: 2300 }[g.game] || 1600; // see how it ended first
   setTimeout(() => {
     if (app.game !== g || app.screen !== 'play') return; // they already left
     if (g.result.reason !== 'aborted') { callout('Game over'); sound('end'); }
@@ -1484,6 +1485,7 @@ function updateActions(g) {
     r.classList.remove('hidden'); // a bigger table can't stop for one player, but you can always get up from it
   }
   $('#resultBtn').classList.toggle('hidden', !(g.ended && g.result));
+  r.classList.toggle('word', !!g.ended); // on phones the row is icons; Exit is spelled out
   showSocialButtons(g);
 }
 
@@ -1601,13 +1603,15 @@ function bjOthers(g, handsOf, opts) {
 
 // The 3D table: your hands lie in front of you, everyone else's across the felt. Each card keeps its key
 // for the whole round, so a hidden card flips over at the reveal and a new round deals fresh cards.
+const tallPhone = () => innerWidth < 600 && innerHeight > innerWidth;
 function bj3d(g, handsOf, { reveal = false, active = -1 } = {}) {
   const st = g.state, round = reveal ? st.lastRound?.round ?? st.round : st.round, groups = [];
-  const mine = handsOf[g.you] || [];
+  const mine = handsOf[g.you] || [], tall = tallPhone();
   mine.forEach((h, i) => {
     const total = h.total ?? (h.cards.every(Boolean) ? bjTotal(h.cards) : null);
     groups.push({
-      id: `me${i}`, pose: 'flat', x: (i - (mine.length - 1) / 2) * 2.6, z: 2.25, spread: 0.46,
+      id: `me${i}`, pose: 'flat', x: (i - (mine.length - 1) / 2) * (tall ? 3.2 : 2.6), z: tall ? 2.5 : 2.25, spread: tall ? (mine.length > 1 ? 0.5 : 0.8) : mine.length > 1 ? 0.5 : 0.7, scale: tall ? (mine.length > 1 ? 1.25 : 1.65) : mine.length > 1 ? 1.15 : 1.4,
+      ...(tall ? { labelAt: [(i - (mine.length - 1) / 2) * 3.2, 4.35] } : {}),
       label: `${i === active ? '▶ ' : ''}You${mine.length > 1 ? ` (hand ${i + 1})` : ''}${total != null ? ` · ${total}` : ''}${h.doubled ? ' · ×2' : ''}`,
       labelColor: total > 21 ? '#ff8da1' : total === 21 ? '#ffd23f' : '#ffffff',
       cards: h.cards.map((c, j) => ({ key: `${g.you}:${round}:${i}:${j}`, card: c, hi: reveal && total === 21 })),
@@ -1615,14 +1619,14 @@ function bj3d(g, handsOf, { reveal = false, active = -1 } = {}) {
   });
   const others = opponents(g);
   others.forEach((side, k) => {
-    const hands = handsOf[side] || [], cx = (k - (others.length - 1) / 2) * (others.length > 2 ? 2.9 : 3.4);
+    const hands = handsOf[side] || [], cx = (k - (others.length - 1) / 2) * (tall ? (others.length > 2 ? 2.5 : 3.2) : others.length > 2 ? 2.9 : 3.4);
     hands.forEach((h, i) => {
       const shown = h.cards.every(Boolean), total = shown ? bjTotal(h.cards) : null;
       const waiting = !reveal && (st.waiting || []).includes(side);
       groups.push({
-        id: `${side}${i}`, pose: 'flat', x: cx + (i - (hands.length - 1) / 2) * 1.5, z: -1.75, spread: 0.36,
+        id: `${side}${i}`, pose: 'flat', x: cx + (i - (hands.length - 1) / 2) * 1.5, z: tall ? -2 : -1.75, spread: 0.36, scale: tall && others.length === 1 ? 1.4 : 1,
         label: i ? '' : `${nameOf(g, side)}${total != null ? ` · ${total}` : waiting ? ' · …' : ' · ✓'}`,
-        labelAt: [cx, others.length > 2 && k % 2 ? -3.45 : -2.85], labelColor: total > 21 ? '#ff8da1' : '#ffffff', // stagger the names at a full table
+        labelAt: [cx, (others.length > 2 && k % 2 ? -3.45 : -2.85) - (tall ? 0.75 : 0)], labelColor: total > 21 ? '#ff8da1' : '#ffffff', // stagger the names at a full table
         cards: h.cards.map((c, j) => ({ key: `${side}:${round}:${i}:${j}`, card: c })),
       });
     });
@@ -1765,10 +1769,10 @@ function renderWhot() {
 
   const last = st.log[st.log.length - 1];
   let info = last ? esc(logLine(last, g)) : '';
-  if (myGo && st.penalty) info = `<span class="warn">Pick ${st.penalty.count}! Block it with a ${st.penalty.number}, or go to market.</span>`;
-  else if (myGo && st.hand.length === 1 && !playable.size && st.hand.some((c) => /^whot|:(1|2|5|8|14)$/.test(c))) info = '<span class="warn">You can’t finish on an action card: go to market</span>';
+  if (myGo && st.penalty) info = `${playable.size ? `<span class="warn">Block with a ${st.penalty.number}, or</span> ` : ''}<button class="btn wGo" data-whot="market">Pick up ${st.penalty.count}</button>`;
+  else if (myGo && st.hand.length === 1 && !playable.size && st.hand.some((c) => /^whot|:(1|2|5|8|14)$/.test(c))) info = '<span class="warn">You can’t finish on an action card</span> <button class="btn wGo" data-whot="market">Go to market</button>';
   else if (myGo && st.request) info = `<span class="warn">Play a ${SHAPE_NAME[st.request]} or a Whot</span>`;
-  else if (myGo && !playable.size) info = '<span class="warn">No match: go to market</span>';
+  else if (myGo && !playable.size) info = '<button class="btn wGo" data-whot="market">No match: go to market</button>';
   $('#wInfo').innerHTML = info;
 
   $('#status').className = 'status';
@@ -1884,10 +1888,12 @@ function jcard(card, { can = false, isNew = false, match = false } = {}) {
 
 // The 3D Jackpot table: your hand in front of you, everyone else round the table, the deck in the middle.
 // One card moves at a time: the player holding five passes one to the next seat round the table.
-const TEAM_COL = { A: '#00e701', B: '#1f8bff', C: '#f2b705', D: '#ff5c7a' };
+const TEAM_COL = { A: '#c8ff3d', B: '#ff8fa3', C: '#7dd3fc', D: '#fcd34d' }; // the same as the badges (.team)
+// 'Computer 4' -> C4, 'Ada Lovelace' -> AL
+const seatInitial = (n) => { const w = String(n).trim().split(/\s+/); return (w.length > 1 ? w[0][0] + w.at(-1)[0] : w[0].slice(0, 2)).toUpperCase(); };
 function jackpot3d(g, st, { canPass, match }) {
   const order = opponents(g); // the player I pass to first
-  const sides = st.sides, narrow = innerWidth < 600, RX = narrow ? 2.5 : 3.6, RZ = narrow ? 3.1 : 3.4;
+  const sides = st.sides, narrow = tallPhone(), RX = narrow ? 2.75 : 3.6, RZ = narrow ? 3.7 : 3.4;
   // where a new card comes from: the player who passed it (my own hand is the group 'me'), or the market
   const prevOf = (side) => (st.lastPass?.to === side && !st.lastPass.fresh ? (st.lastPass.from === g.you ? 'me' : st.lastPass.from) : 'pile');
   const fresh = g.jp3dRound == null || st.round < g.jp3dRound || st.events.some((e) => e.type === 'redeal' && e.at > (g.jp3dAt || 0));
@@ -1899,7 +1905,7 @@ function jackpot3d(g, st, { canPass, match }) {
   for (const c of st.hand) if (!place.includes(c)) { const k = place.findIndex((x, i) => !x && i < SLOTS); k >= 0 ? (place[k] = c) : place.push(c); }
   g.jpSlots = place;
   const groups = [{
-    id: 'me', pose: 'hand', x: 0, z: 3.5, spread: narrow ? 0.6 : 0.85, slots: Math.max(SLOTS, place.length),
+    id: 'me', pose: 'hand', x: 0, z: narrow ? 3.9 : 3.5, spread: narrow ? 1.2 : 0.85, scale: narrow ? 1.28 : 1, slots: Math.max(SLOTS, place.length),
     cards: st.hand.map((c) => ({ key: c, card: c, slot: place.indexOf(c), can: canPass, quiet: true, hi: match.has(c), from: fresh ? 'pile' : prevOf(g.you) })),
   }];
   const gone = {};
@@ -1908,7 +1914,7 @@ function jackpot3d(g, st, { canPass, match }) {
     const n = st.counts[side], passing = side === st.turn;
     groups.push({
       id: side, pose: 'seat', angle: a, x: Math.sin(a) * RX, z: Math.cos(a) * RZ,
-      label: `${nameOf(g, side)}${side === st.partner ? ' · partner' : ''}${passing ? ' · passing…' : ''}`, labelColor: TEAM_COL[st.teams[side]] || '#ffffff',
+      label: order.length > 3 ? seatInitial(nameOf(g, side)) + (side === st.partner ? ' ★' : '') : `${nameOf(g, side)}${side === st.partner ? ' ★' : ''}`, labelColor: TEAM_COL[st.teams[side]] || '#ffffff',
       slots: Math.max(5, n),
       cards: Array.from({ length: n }, (_, j) => ({ key: `${side}:${j}`, card: null, from: fresh ? 'pile' : prevOf(side) })),
     });
@@ -1946,7 +1952,7 @@ function renderJackpot() {
   $('#jpSeats').innerHTML = order.map((side, i) => {
     const partner = side === st.partner;
     const passing = side === st.turn;
-    return `<div class="jpSeat ${partner ? 'partner' : ''} ${passing ? 'turn' : ''}" data-side="${side}">
+    return `<div data-ini="${esc(seatInitial(nameOf(g, side)))}" class="jpSeat t${st.teams[side]} ${partner ? 'partner' : ''} ${passing ? 'turn' : ''}" data-side="${side}">
       ${i === 0 ? '<span class="order">you pass to ↓</span>' : ''}
       <span class="nm">${esc(nameOf(g, side))}</span>
       <small><span class="team ${st.teams[side]}">${st.teams[side]}</span> ${partner ? 'Partner' : ''} · ${st.counts[side]} cards${passing ? ' · passing…' : ''}</small>
@@ -1987,11 +1993,12 @@ function renderJackpot() {
     : four ? `<div class="jpFour">You have four! Tap ${esc(sig.icon)} ${esc(sig.label)} below so your partner calls Jackpot</div>`
     : canPass ? `Your turn. New card <b>${esc(st.incoming)}</b> ${!st.lastPass ? 'from the market' : st.lastPass.fresh ? 'from the market (everyone passed the last one on)' : `from ${esc(nameOf(g, st.lastPass.from))}`}. Tap a card to pass it to ${esc(nameOf(g, order[0]))}
       ${st.canMarket ? `<br><button class="btn small" data-jpmarket="1">Everyone passed ${esc(st.incoming)} on: change it at the market</button>` : ''}`
-    : `${esc(nameOf(g, st.turn))} is passing to ${esc(st.sides[(st.sides.indexOf(st.turn) + 1) % st.sides.length] === g.you ? 'you' : nameOf(g, st.sides[(st.sides.indexOf(st.turn) + 1) % st.sides.length]))}…`;
+    : '';
   $('#jpGestures').innerHTML = JP_GESTURES.map((x) => `<button data-gesture="${x.id}" class="${x.id === st.signal ? 'mine' : ''} ${four && x.id === st.signal ? 'go' : ''}" title="${x.label}" aria-label="${x.label}">${x.icon}</button>`).join('');
   $('#jpCall').disabled = g.ended;
-  $('#status').className = 'status';
-  $('#status').textContent = g.ended ? 'Game over' : '';
+  const nextSeat = st.sides[(st.sides.indexOf(st.turn) + 1) % st.sides.length];
+  $('#status').className = `status ${canPass ? 'turnNow' : ''}`;
+  $('#status').textContent = g.ended ? 'Game over' : canPass ? 'Your turn: tap a card to pass' : `${nameOf(g, st.turn)} is passing to ${nextSeat === g.you ? 'you' : nameOf(g, nextSeat)}…`;
 
   showSocialButtons(g);
   renderPot();
@@ -2028,8 +2035,8 @@ function renderBars() {
     : g.game === 'tanks' ? `${g.state.hp[side]} health`
     : g.game === 'racing' ? racingDetail(g, side)
     : ['wordhunt', 'archery', 'hoops', 'wordduel', 'picture'].includes(g.game) ? `${g.state.scores[side]} pts`
-    : g.game === 'rps' ? `${g.state.wins[side]} of ${g.state.target} won`
-    : g.game === 'numduel' ? (g.state.phase === 'pick' ? (g.state.hidden[side] ? 'Number hidden' : 'Hiding a number…') : `${g.state.guesses[side].filter((x) => x.n != null).length} guesses`)
+    : g.game === 'rps' ? `Best of ${g.state.target * 2 - 1}`
+    : g.game === 'numduel' ? (g.state.phase === 'pick' ? (g.state.hidden[side] ? 'Number hidden' : 'Hiding a number…') : many(g.state.guesses[side].filter((x) => x.n != null).length, 'guess', 'guesses'))
     : `${count(side)} pieces`);
   $('#barTop').classList.toggle('multi', opps.length > 1);
   if (opps.length > 1) {
@@ -2054,12 +2061,24 @@ function renderBars() {
       ${g.mode === 'online' && !g.clock?.realtime ? `<div class="clock" data-side="${side}"></div>` : ''}`;
   }
   tickClocks();
+  // your turn just came round: a short buzz on phones
+  const mine = !g.ended && g.mode === 'online' && pending(g.you);
+  if (mine && g.wasMine === false && !document.hidden) { try { navigator.vibrate?.(25); } catch {} }
+  g.wasMine = mine;
+}
+// the on-screen keyboard shrinks the game instead of covering it
+if (window.visualViewport) {
+  const fitView = () => document.documentElement.style.setProperty('--gvh', `${Math.round(visualViewport.height)}px`);
+  visualViewport.addEventListener('resize', fitView);
+  addEventListener('orientationchange', () => setTimeout(fitView, 250));
+  fitView();
 }
 
 const fmt = (ms) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
+const ROUND_GAMES = new Set(['rps', 'archery', 'wordhunt', 'hoops', 'blackjack', 'picture']); // everyone decides at once
 function tickClocks() {
   const g = app.game;
   if (!g || g.mode !== 'online' || !g.clock) return;
@@ -2067,7 +2086,11 @@ function tickClocks() {
     const side = el.dataset.side;
     if (g.clock.decision) {
       const left = g.clock[side] - (performance.now() - g.clockAt);
-      el.textContent = g.ended || !g.clock.pending?.[side] ? '✓' : `${Math.max(0, Math.ceil(left / 1000))}s`;
+      const on = !g.ended && g.clock.pending?.[side];
+      // a tick means "done, waiting for the others"; when it's simply someone else's turn, no clock at all
+      const waits = !on && !g.ended && Object.entries(g.clock.pending || {}).some(([s, v]) => v && s !== side) && g.state.turn && g.state.turn !== side && ROUND_GAMES.has(g.game);
+      el.textContent = on ? `${Math.max(0, Math.ceil(left / 1000))}s` : waits ? '✓' : '';
+      el.classList.toggle('idle', !on);
       el.classList.toggle('low', !g.ended && g.clock.pending?.[side] && left < 8000);
       continue;
     }
@@ -2158,7 +2181,7 @@ function finalResults(g) {
     case 'wordduel': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.done.filter((d) => d.by === s).length} of ${st.total} words`));
     case 'picture': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.past.filter((p) => p.by === s).length} of ${st.rounds} pictures`));
     case 'rps': return seats.map((s) => row(s, `${st.wins[s]} won`, st.history.map((h) => ({ rock: '✊', paper: '✋', scissors: '✌️' })[h.picks[s]]).join(' ')));
-    case 'numduel': return seats.map((s) => row(s, `${st.guesses[s].filter((x) => x.n != null).length} guesses`, s === g.you ? `Your number: ${st.mine}` : `Their number: ${st.theirs ?? '?'}`));
+    case 'numduel': return seats.map((s) => row(s, many(st.guesses[s].filter((x) => x.n != null).length, 'guess', 'guesses'), s === g.you ? `Your number: ${st.mine}` : `Their number: ${st.theirs ?? '?'}`));
     case 'pool': return seats.map((s) => {
       const grp = st.groups?.[s], left = grp ? st.balls.filter((b) => (grp === 'solids' ? b.n >= 1 && b.n <= 7 : b.n >= 9)).length : null;
       return row(s, grp ? `${7 - left}/7 potted` : 'open table', grp ? (grp === 'solids' ? 'Solids' : 'Stripes') : '');
@@ -2210,9 +2233,9 @@ function renderResult() {
   const rows = outcome === 'aborted' ? [] : finalResults(g);
   const staged = g.resultShown !== g.id;
   g.resultShown = g.id;
-  const step = staged ? 0.45 : 0, start = staged ? 0.7 : 0;
+  const step = staged ? 0.28 : 0, start = staged ? 0.3 : 0;
   const countRows = countHtml ? 3 : 0;
-  const winAt = start + (rows.length + countRows) * step + (staged ? 0.5 : 0);
+  const winAt = start + (rows.length + countRows) * step + (staged ? 0.25 : 0);
   const rowsHtml = rows.length ? `<h3 class="frHead" style="animation-delay:${start}s">Final results</h3><div class="finalRows">${rows.map((r, i) => `
     <div class="fr ${r.best ? 'best' : ''}" style="animation-delay:${start + i * step}s">
       <b>${r.html ? r.who : esc(r.who)}</b><span class="frVal">${esc(r.value)}</span>
@@ -2234,9 +2257,7 @@ function renderResult() {
       ${g.tourney ? '<button class="btn" data-act="bracket">🏆 Tournament bracket</button>' : `${rematchButton(g)}
       <button class="btn ghost" data-act="newOpponent">${g.practice ? 'Play a real person' : 'New opponent'}</button>`}
       ${outcome !== 'aborted' ? '<button class="btn wa" data-act="shareResult">Share result</button>' : ''}
-      <button class="btn ghost" data-act="rankings">🏆 Rankings</button>
-      <button class="btn ghost" data-act="close">${g.game === 'draft' || g.game === 'connect4' ? 'Look at the board' : 'Look at the table'}</button>
-      <button class="btn ghost" data-act="exit">Exit</button>
+      <div class="resLinks"><button data-act="rankings">Rankings</button><button data-act="close">See the ${['draft', 'connect4', 'chess', 'ludo'].includes(g.game) ? 'board' : 'table'}</button><button data-act="exit">Exit</button></div>
     </div>`, outcome === 'win' ? 'winSheet' : outcome === 'loss' ? 'lossSheet' : '');
 }
 
@@ -3542,6 +3563,8 @@ function showSocialButtons(g) {
   $('#micBtn').classList.toggle('on', voice.mic);
   $('#micBtn').textContent = voice.mic ? '🎤 Mic on' : '🎤 Mic off';
   $('#micBtn').setAttribute('aria-pressed', voice.mic);
+  $('#micBtn').dataset.icon = voice.mic ? '🎙️' : '🎤';
+  $('#speakerBtn').dataset.icon = voice.speaker ? '🔊' : '🔈';
   $('#speakerBtn').classList.toggle('on', voice.speaker);
   $('#speakerBtn').textContent = voice.speaker ? '🔊 Speaker on' : '🔈 Speaker off';
   $('#speakerBtn').setAttribute('aria-pressed', voice.speaker);
@@ -3929,7 +3952,7 @@ document.addEventListener('click', async (e) => {
     case 'walletBtn': return app.wallet?.signedIn ? openWallet() : openSignIn();
     case 'resumeBtn':
     case 'resumeFloat': return app.game && !app.game.ended ? show('play') : null;
-    case 'soundBtn': return openSoundSettings();
+    case 'soundBtn': case 'soundBtn2': return openSoundSettings();
     case 'chatBtn': return toggleChat();
     case 'micBtn': return toggleMic();
     case 'speakerBtn': return toggleSpeaker();

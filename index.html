@@ -13,6 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/versusx/style.css">
   <link rel="stylesheet" href="/versusx/features.css">
+  <link rel="stylesheet" href="/versusx/play.css">
 </head>
 <body>
   <div id="net" class="net hidden">Reconnecting…</div>
@@ -333,11 +334,12 @@
             </form>
           </div>
           <div class="row actRow">
-            <button class="btn ghost small" id="chatBtn">💬 Chat <span class="badge hidden" id="chatBadge"></span></button>
-            <button class="btn ghost small" id="micBtn" aria-pressed="false">🎤 Mic off</button>
-            <button class="btn ghost small" id="speakerBtn" aria-pressed="false">🔈 Speaker off</button>
-            <button class="btn small hidden" id="resultBtn">Result</button>
-            <button class="btn ghost small danger" id="resignBtn">Resign</button>
+            <button class="btn ghost small" id="chatBtn" data-icon="💬" aria-label="Chat">💬 Chat <span class="badge hidden" id="chatBadge"></span></button>
+            <button class="btn ghost small" id="micBtn" data-icon="🎤" aria-label="Microphone" aria-pressed="false">🎤 Mic off</button>
+            <button class="btn ghost small" id="speakerBtn" data-icon="🔈" aria-label="Speaker" aria-pressed="false">🔈 Speaker off</button>
+            <button class="btn ghost small gameSound" id="soundBtn2" data-icon="🎵" aria-label="Sound settings">🎵 Sound</button>
+            <button class="btn small word hidden" id="resultBtn">Result</button>
+            <button class="btn ghost small danger" id="resignBtn" data-icon="🏳️" aria-label="Leave the game">Resign</button>
           </div>
           <div class="replayBar hidden" id="replayBar">
             <div class="rpInfo" id="rpInfo"></div>

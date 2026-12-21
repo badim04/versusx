@@ -216,12 +216,12 @@ export const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
 // ---------- sparks ----------
 // little bits that burst out and fall (captures, wins, drops)
-export function makeSparks(scene) {
+export function makeSparks(scene, { glow = false } = {}) { // glow: light on a dark background
   const N = 260, pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.12, map: glowTexture(), vertexColors: true, transparent: true, depthWrite: false }));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.12, map: glowTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending }));
   pts.frustumCulled = false;
   scene.add(pts);
   const P = Array.from({ length: N }, () => ({ life: 0 }));

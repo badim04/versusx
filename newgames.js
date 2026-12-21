@@ -423,12 +423,16 @@ function drawPool3d() {
     inHand: mine && !!st.ballInHand, calling: mine && st.onEight, called: pool.call,
   });
   p3.view.mode(poolCamMode());
-  $('#poolCam').textContent = poolCamMode() === 'top' ? '🎱 Cue view' : '⬆ Top view';
+  const topNow = poolCamMode() === 'top', placing = mine && !!st.ballInHand && topNow;
+  $('#poolCam').textContent = placing ? '✓ Aim from here' : topNow ? '🎱 Cue view' : st.ballInHand ? '✥ Move the ball' : '⬆ Top view';
+  $('#poolCam').classList.toggle('hidden', !mine); // only useful while it's your shot
+  $('#poolCam').classList.toggle('go', placing);
   $('#poolFine').classList.toggle('off', !mine || poolCamMode() !== 'aim');
   $('#poolPull').classList.toggle('off', !mine);
 }
 
 function drawPool() {
+  if (game()?.game !== 'pool') { cancelAnimationFrame(pool.anim); pool.frames = null; return; } // left the table while it was loading or playing a shot
   pool3d();
   if (pool3dOn()) return drawPool3d();
   const g = game(), st = g.state, { x, up } = poolCanvas();
@@ -547,6 +551,12 @@ function roundRect(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcT
 export function renderPool() {
   const g = game(), st = g.state;
   ctx.renderBars();
+  // a new game: aim at the rack for the break, with nothing left over from the last table
+  if (g.poolAimFor !== g.id) {
+    g.poolAimFor = g.id;
+    cancelAnimationFrame(pool.anim);
+    Object.assign(pool, { aim: 0, call: null, topView: false, frames: null, rest: null, striking: false, strikeAt: 0, pulling: null, drag: null, cue: null, placed: false });
+  }
   // a new shot came in: play it back with the same physics the server used
   if (st.lastShot && g.poolPly !== st.ply && g.poolPly != null && !reduce && !document.hidden) {
     const shot = st.lastShot, frames = [], rolled = {}, last = {}, SINK = 0.32;
@@ -573,20 +583,19 @@ export function renderPool() {
     };
     ctx.sound('capture');
     pool.anim = requestAnimationFrame(step);
-  } else if (!pool.frames) drawPool();
-  // a new game: aim at the rack for the break
-  if (g.poolAimFor !== g.id) { g.poolAimFor = g.id; pool.aim = 0; pool.call = null; pool.topView = false; }
+  }
   const myTurnNow = g.poolPly !== st.ply && mineNow(g) && st.broken;
   if (g.poolPly !== st.ply && mineNow(g)) pool.topView = false;
   g.poolPly = st.ply;
   if (st.ballInHand && !pool.cue) {
-    pool.placed = false;
+    pool.placed = !st.broken; // the break: the ball is on its spot already, go straight to the cue (Top view moves it)
     const c = st.balls.find((b) => b.n === 0);
     pool.cue = c ? { x: c.x, y: c.y } : { x: PW * 0.22, y: PH / 2 };
     if (!freeSpot(st.balls, pool.cue.x, pool.cue.y, st.ballInHand === 'kitchen')) pool.cue = findSpot(st);
   }
   if (!st.ballInHand) { pool.cue = null; pool.placed = false; }
   if (myTurnNow) aimAtNearest(st, g.you);
+  if (!pool.frames) drawPool();
   poolText();
   ctx.renderPot();
 }
@@ -612,6 +621,7 @@ function findSpot(st) {
 // why a shot was a foul (missing a pot is never one by itself)
 const POOL_FOULS = { scratch: 'cue ball potted', 'no-hit': 'no ball hit', 'wrong-ball': 'wrong ball hit first', 'no-rail': 'no ball reached a cushion', time: 'out of time', 'wrong-pocket': 'wrong pocket' };
 function afterShot() {
+  if (game()?.game !== 'pool') return;
   const g = game(), sh = g.state.lastShot;
   if (!sh) return;
   const foul = { scratch: 'Scratch! The cue ball went in', 'no-hit': 'Foul: no ball was hit', 'wrong-ball': 'Foul: wrong ball hit first', 'no-rail': 'Foul: nothing reached a cushion', time: 'Out of time' }[sh.foul];
@@ -622,6 +632,7 @@ function afterShot() {
   else if (sh.side === g.you && sh.foul) poolPop('FOUL', true);
 }
 function poolText() {
+  if (game()?.game !== 'pool') return; // moved on to another game while a shot was playing
   const g = game(), st = g.state, mine = mineNow(g), opp = ctx.opponents(g)[0];
   const grp = (s) => (st.groups ? (st.groups[s] === 'solids' ? 'Solids (1–7)' : 'Stripes (9–15)') : 'Open table');
   const left = (s) => (st.groups ? st.balls.filter((b) => (st.groups[s] === 'solids' ? b.n >= 1 && b.n <= 7 : b.n >= 9)).length : null);
@@ -1005,7 +1016,7 @@ export function renderTanks() {
   const opp = ctx.opponents(g)[0];
   $('#tInfo').textContent = g.ended || st.result ? 'Game over'
     : `Shots left: you ${st.shotsLeft[g.you]}, ${ctx.nameOf(g, opp)} ${st.shotsLeft[opp]} · Wind ${st.wind > 0 ? '→' : st.wind < 0 ? '←' : ''} ${Math.abs(st.wind)}`;
-  status(g.ended ? 'Game over' : mine ? (tanks3dOn() ? 'Your shot: drag on the field or use − / + to aim, then pull the bar or press Fire' : 'Your shot: drag on the field to aim') : `${ctx.nameOf(g, st.turn)} is aiming…`, mine);
+  status(g.ended ? 'Game over' : mine ? (tanks3dOn() ? 'Your shot: aim, then pull or Fire' : 'Your shot: drag on the field to aim') : `${ctx.nameOf(g, st.turn)} is aiming…`, mine);
   ctx.renderPot();
 }
 
@@ -1408,7 +1419,7 @@ export function initNewGames(c) {
   pull.addEventListener('pointercancel', poolPullUp);
   $('#poolCam').addEventListener('click', () => {
     const st = game().state;
-    if (st.ballInHand && !pool.placed && mineNow(game())) { pool.placed = true; pool.topView = false; aimAtNearest(st, game().you); }
+    if (st.ballInHand && mineNow(game())) { pool.placed = !pool.placed; pool.topView = false; if (pool.placed) aimAtNearest(st, game().you); }
     else pool.topView = poolCamMode() !== 'top';
     drawPool(); poolText();
   });
