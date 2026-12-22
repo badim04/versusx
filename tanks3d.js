@@ -168,7 +168,7 @@ export async function createTanks3d(host) {
     pivot.add(barrel, muzzle);
     g.add(pivot);
     g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
-    g.scale.setScalar(1.5); // a little larger than life, so they read on a phone (as in the 2D version)
+    g.scale.setScalar(tankScale()); // larger than life, so they read on a phone (as in the 2D version)
     // name and health, drawn on a little card above the tank
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 80;
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
@@ -247,17 +247,25 @@ export async function createTanks3d(host) {
   let anim = null; // the shot or drive being played
   let shake = 0;
   let groundKey = '';
+  // bigger on a phone, so you can tell at a glance who is where
+  let narrow = false;
+  const tankScale = () => (narrow ? 2.15 : 1.6);
+  let focus = null; // where the camera closes in: { x, y, zoom } (1 = the whole field)
   const camBase = { pos: new THREE.Vector3(0, 4.6, 17), look: new THREE.Vector3(0, 3, 0) };
   const camPos = camBase.pos.clone(), camLook = camBase.look.clone();
   st.onFit = (w, h) => {
     // frame the whole field (a little wider than it) whatever the screen's shape
     const half = Math.tan(((camera.fov / 2) * Math.PI) / 180);
-    // measured at the front edge of the ground (the nearest part); the power bar takes ~70 px on the right
-    const bar = Math.min(0.3, 70 / w), need = 10.1 / (1 - bar), aspect = w / h;
+    // measured at the front edge of the ground (the nearest part). On a wide screen the power bar takes ~70 px on
+    // the right; on a phone it sits in the grass below the field, so the field gets the full width
+    const aspect = w / h;
+    narrow = w < 560;
+    const bar = narrow ? 0 : Math.min(0.3, 70 / w), need = (narrow ? 9.75 : 10.1) / (1 - bar);
     const dist = Math.max(D + need / (half * aspect), D + 5.2 / half);
     const right = (dist - D) * half * aspect * bar;
     camBase.pos.set(right, 3.2 + dist * 0.1, dist);
-    camBase.look.set(right, 2.9, 0);
+    camBase.look.set(right, narrow ? 1.7 : 2.9, 0);
+    for (const t of Object.values(tanks)) t.g.scale.setScalar(tankScale());
     camPos.copy(camBase.pos); camLook.copy(camBase.look);
     camera.position.copy(camPos); camera.lookAt(camLook);
   };
@@ -309,6 +317,7 @@ export async function createTanks3d(host) {
   const queue = [];
   let lastFrame = performance.now();
   function endAnim(a) {
+    focus = null;
     if (anim === a) anim = null;
     const next = queue.shift();
     if (next) next(); // start the next one first, so busy() stays true while it plays
@@ -371,13 +380,15 @@ export async function createTanks3d(host) {
         if (Math.random() < 0.8) puff(s.position, { color: '#e6e6e6', size: 0.12, grow: 2.2, life: 0.9, v: [0, 0.15, 0], opacity: 0.55 });
         lead ||= s.position;
       });
-      // the camera leans towards the shell
-      if (lead) { camLook.lerp(new THREE.Vector3(lead.x * 0.55, Math.min(6, lead.y * 0.5 + 1.8), 0), Math.min(1, dt * 2.5)); }
+      // the camera chases the shell, close on a phone
+      if (lead) focus = { x: lead.x, y: lead.y, zoom: narrow ? 0.62 : 0.86 };
       if (i < a.longest) return;
       for (const s of shells) s.visible = false;
       a.phase = 'boom'; a.impact = a.t;
       setGround(a.after.terrain);
       const hits = a.shot.hits.filter((h) => h.hit !== 'off');
+      // and closes in on where it lands
+      if (hits.length) focus = { x: hits.reduce((n, h) => n + (h.x - W / 2) * S, 0) / hits.length, y: hits[0].y * S + 0.5, zoom: narrow ? 0.45 : 0.72 };
       for (const h of hits) {
         const at = to3(h.x, h.y, 0.15), r = a.radius * S;
         puff(at, { color: '#ffcf6a', size: r * 1.2, grow: 3.2, life: 0.35, add: true, opacity: 1 });
@@ -400,7 +411,8 @@ export async function createTanks3d(host) {
       const af = a.after.tanks.find((x) => x.side === b.side) || b;
       if (tanks[b.side]) placeTank(tanks[b.side], b.side, af.x, b.y + (af.y - b.y) * e, a.after.terrain);
     }
-    if (a.t - a.impact > 1.4) endAnim(a);
+    if (a.t - a.impact > 1.15) focus = null; // back out to the whole field
+    if (a.t - a.impact > 1.5) endAnim(a);
   }
 
   // driving: roll along the ground to the new place, kicking up dust
@@ -451,10 +463,12 @@ export async function createTanks3d(host) {
     flash.intensity *= Math.max(0, 1 - dt * 7);
     // clouds drift with the wind
     for (const c of clouds) { c.position.x += (view.wind / 60) * dt * 0.8 + dt * 0.05; if (c.position.x > 36) c.position.x = -36; if (c.position.x < -36) c.position.x = 36; }
-    // the camera: the whole field, leaning towards a flying shell, shaking on a blast
-    if (anim?.phase !== 'fly') camLook.lerp(camBase.look, Math.min(1, dt * 1.6));
-    const lean = camLook.x * 0.35;
-    camPos.lerp(new THREE.Vector3(camBase.pos.x + lean, camBase.pos.y, camBase.pos.z - (anim?.phase === 'fly' ? 1.2 : 0)), Math.min(1, dt * 2));
+    // the camera: the whole field, or closing in on a shell or a hit (never showing past the field's ends)
+    const f = focus, z = f ? f.zoom : 1, edge = 9.9 * (1 - z);
+    const fx = f ? Math.max(-edge, Math.min(edge, f.x)) : camBase.look.x, fy = f ? Math.max(1.2, f.y) : camBase.look.y;
+    const ease = 1 - Math.exp(-dt * (f ? 5.5 : 3.2));
+    camLook.lerp(new THREE.Vector3(fx, fy, 0), ease);
+    camPos.lerp(new THREE.Vector3(f ? fx : camBase.pos.x, f ? fy + 0.4 + camBase.pos.z * 0.1 * z : camBase.pos.y, D + (camBase.pos.z - D) * z), ease);
     shake = Math.max(0, shake - dt * 1.2);
     camera.position.copy(camPos).add(new THREE.Vector3((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0));
     camera.lookAt(camLook);
@@ -478,6 +492,14 @@ export async function createTanks3d(host) {
     shot(shot, after, cbs) { if (anim) queue.push(() => playShot(shot, after, cbs)); else playShot(shot, after, cbs); },
     drive(d, done) { if (anim) queue.push(() => playDrive(d, done)); else playDrive(d, done); },
     busy: () => !!anim,
+    // a new game: drop whatever the last one was still playing, and frame the whole field at once
+    reset() {
+      anim = null; queue.length = 0; focus = null; shake = 0;
+      for (const sh of shells) sh.visible = false;
+      for (const p of puffs) { p.life = 0; p.s.visible = false; }
+      for (const n of nums) n.life = 0;
+      camPos.copy(camBase.pos); camLook.copy(camBase.look);
+    },
     fieldAt,
     H,
   };

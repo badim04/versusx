@@ -3,6 +3,10 @@
 // which give identical results everywhere; angles are turned into velocities on the server.)
 export const W = 1000, H = 500, R = 11; // table playing area and ball radius
 export const VMAX = 2300; // fastest cue ball, units per second
+// The break: a tight pack hands nearly all the energy to its corner balls, so it barely opens. Like the big
+// pool games, the pack bursts on impact: every ball is also thrown out from its middle, by an amount set by how
+// hard and how squarely the cue ball meets it (a thin or soft hit still gives a poor break).
+export const BREAK = { boost: 1.15, burst: 0.34 };
 const DECEL = 540; // rolling friction, units per second²
 const BALL_E = 0.95, CUSHION_E = 0.72;
 export const DT = 1 / 600;
@@ -17,9 +21,10 @@ const mouthY = (y) => y < 2.3 * R || y > H - 2.3 * R;
 
 // balls: [{ n, x, y }] (n 0 = cue). Shoots the cue ball with velocity (vx, vy).
 // onFrame(balls, t): called every `every` seconds of play (the browser uses it to animate).
+// brk: this is the break shot (see BREAK).
 // Returns { balls (where they stopped, potted ones removed), potted: [n], pockets: { n: pocket index }, firstHit, cushionAfterHit, steps }.
 // onFrame sees potted balls too (in: true, pocket, inAt), so a replay can show them dropping into the pocket.
-export function simulate(start, vx, vy, { onFrame, every = 1 / 60, maxSeconds = 25 } = {}) {
+export function simulate(start, vx, vy, { onFrame, every = 1 / 60, maxSeconds = 25, brk = false } = {}) {
   const balls = start.map((b) => ({ n: b.n, x: b.x, y: b.y, vx: 0, vy: 0, in: false }));
   const cue = balls.find((b) => b.n === 0);
   cue.vx = vx; cue.vy = vy;
@@ -73,9 +78,11 @@ export function simulate(start, vx, vy, { onFrame, every = 1 / 60, maxSeconds = 
         const push = (2 * R - d) / 2;
         a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
         if (rel <= 0) continue; // already separating
+        const opening = brk && firstHit == null && (a.n === 0 || b.n === 0);
         if (firstHit == null && (a.n === 0 || b.n === 0)) firstHit = a.n === 0 ? b.n : a.n;
         const imp = rel * (1 + BALL_E) / 2;
         a.vx -= imp * nx; a.vy -= imp * ny; b.vx += imp * nx; b.vy += imp * ny;
+        if (opening) burst(balls, rel);
         moving = true;
       }
     }
@@ -88,6 +95,19 @@ export function simulate(start, vx, vy, { onFrame, every = 1 / 60, maxSeconds = 
     balls: balls.filter((b) => !b.in).map((b) => ({ n: b.n, x: Math.round(b.x * 100) / 100, y: Math.round(b.y * 100) / 100 })),
     potted, pockets, firstHit, cushionAfterHit, steps,
   };
+}
+
+function burst(balls, rel) {
+  const pack = balls.filter((b) => b.n !== 0 && !b.in);
+  let mx = 0, my = 0, seed = 7;
+  for (const b of pack) { mx += b.x / pack.length; my += b.y / pack.length; }
+  pack.forEach((b, i) => { seed = (seed * 31 + b.n * (i + 1)) % 9973; }); // the shuffled rack: no two breaks alike
+  for (const b of pack) {
+    const dx = b.x - mx, dy = b.y - my, d = Math.sqrt(dx * dx + dy * dy) || 1;
+    // some fly, some dawdle (worked out from the rack, so the server and the browser agree)
+    const k = 0.55 + (((seed + b.n * 379) % 97) / 97) * 0.9;
+    b.vx += (dx / d) * rel * BREAK.burst * k; b.vy += (dy / d) * rel * BREAK.burst * k;
+  }
 }
 
 // The standard rack: apex on the foot spot, the 8 in the middle of the third row, a solid and a stripe in the back corners.

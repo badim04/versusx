@@ -172,3 +172,14 @@
   .duelBody.d-picture .picCard { flex: 1; display: grid; place-items: center; }
   .duelBody.d-wordduel .wdTiles { margin: auto 0; }
 }
+@media (max-width: 559px) {
+  /* Tanks: the power bar stands in the grass under the field, clear of both tanks */
+  body.playing .tanks.is3d .tPull { top: 63%; bottom: 8px; right: 8px; width: 62px; }
+  body.playing .tanks.is3d .tPull b { top: 26%; font-size: 18px; }
+}
+@media (max-width: 559px) {
+  /* your last shots sit on the empty grass, so the field never changes size */
+  body.playing .is3d .tankCtl { position: relative; }
+  body.playing .is3d .tLast { position: absolute; left: 6px; right: 80px; bottom: calc(100% + 14px); z-index: 4; }
+  body.playing .is3d .tLast button { background: rgba(15,33,46,.78); }
+}

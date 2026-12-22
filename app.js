@@ -2032,7 +2032,7 @@ function renderBars() {
     : g.game === 'chess' ? (side === 'w' ? 'White' : 'Black')
     : g.game === 'ludo' ? `${(g.state.colors?.[side] || [g.state.quarter[side]]).map((q) => ['Red', 'Green', 'Yellow', 'Blue'][q]).join(' + ')} · ${g.state.tokens[side].filter((p) => p === 56).length}/${g.state.tokens[side].length} home`
     : g.game === 'pool' ? (g.state.groups ? (g.state.groups[side] === 'solids' ? 'Solids' : 'Stripes') : 'Open table')
-    : g.game === 'tanks' ? `${g.state.hp[side]} health`
+    : g.game === 'tanks' ? `${(g.shown?.hp || g.state.hp)[side]} health`
     : g.game === 'racing' ? racingDetail(g, side)
     : ['wordhunt', 'archery', 'hoops', 'wordduel', 'picture'].includes(g.game) ? `${g.state.scores[side]} pts`
     : g.game === 'rps' ? `Best of ${g.state.target * 2 - 1}`

@@ -276,6 +276,7 @@ export async function createPool3d(host) {
     cue.rotateX(-0.06); // butt raised a little
   }
 
+  let kick = 0; // the table jumps on a hard break
   st.frame((dt) => {
     // balls
     const seen = new Set();
@@ -301,7 +302,9 @@ export async function createPool3d(host) {
     camera.position.copy(curPos);
     camera.up.set(0, 1, 0); // the tilted overhead keeps the far end at the top without turning the camera
     camera.lookAt(curLook);
+    if (kick > 0.001) { camera.position.x += (Math.random() - 0.5) * kick; camera.position.z += (Math.random() - 0.5) * kick; kick *= Math.exp(-dt * 9); }
   });
+
 
   // a finger position -> table units (on the cloth), or null
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BR), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hitP = new THREE.Vector3();
@@ -315,6 +318,7 @@ export async function createPool3d(host) {
 
   return {
     set(v) { view = { ...view, ...v }; },
+    kick(k) { kick = 0.05 * Math.min(1, k); },
     mode(m) { mode = m; },
     getMode: () => mode,
     tableAt,

@@ -82,6 +82,19 @@ export function sfx(kind) {
       tone(B, { f: 180, type: 'sine', peak: 0.35, d: 0.12, slide: 90 });
       noise(B, { peak: 0.12, d: 0.03, f: 3200, q: 2 });
       break;
+    case 'clack': // two pool balls meet
+      tone(B, { f: 2100, type: 'triangle', peak: 0.28, d: 0.05, slide: 1500 });
+      noise(B, { peak: 0.16, d: 0.02, f: 4200, q: 3 });
+      break;
+    case 'break': // the pack bursts open: a hard crack, then a scatter of smaller ones
+      noise(B, { peak: 0.6, d: 0.07, type: 'highpass', f: 1500 });
+      tone(B, { f: 160, peak: 0.5, d: 0.16, slide: 70 });
+      for (let i = 0; i < 9; i++) tone(B, { f: 1700 + Math.random() * 900, type: 'triangle', peak: 0.26 * (1 - i / 11), d: 0.045, slide: 1300, at: t + 0.015 + i * 0.028 + Math.random() * 0.03 });
+      break;
+    case 'pot': // drops into the pocket and rolls away
+      tone(B, { f: 260, type: 'sine', peak: 0.4, d: 0.14, slide: 95 });
+      noise(B, { peak: 0.14, d: 0.35, f: 420, q: 1, at: t + 0.09 });
+      break;
     case 'capture':
       noise(B, { peak: 0.25, d: 0.25, f: 600, sweep: 3000, q: 0.8 });
       tone(B, { f: 120, peak: 0.45, d: 0.25, slide: 50, at: t + 0.08 });

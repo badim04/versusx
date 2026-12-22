@@ -560,14 +560,20 @@ export function renderPool() {
   // a new shot came in: play it back with the same physics the server used
   if (st.lastShot && g.poolPly !== st.ply && g.poolPly != null && !reduce && !document.hidden) {
     const shot = st.lastShot, frames = [], rolled = {}, last = {}, SINK = 0.32;
+    const cues = []; // sounds, by frame: the crack of the first contact, each ball that drops
+    let struck = false;
+    const gone = new Set();
     simulate(shot.before, shot.vx, shot.vy, {
-      onFrame: (balls, t) => frames.push(balls.filter((b) => !b.in || t - b.inAt < SINK).map((b) => {
+      brk: !!shot.brk,
+      onFrame: (balls, t) => { if (!struck && balls.some((b) => b.n && (b.vx || b.vy))) { struck = true; cues.push([frames.length, shot.brk ? 'break' : 'clack']); }
+        for (const b of balls) if (b.in && !gone.has(b.n)) { gone.add(b.n); cues.push([frames.length, 'pot']); }
+        frames.push(balls.filter((b) => !b.in || t - b.inAt < SINK).map((b) => {
         const was = last[b.n] || b, dx = b.x - was.x, dy = b.y - was.y, d = Math.hypot(dx, dy);
         const r = (rolled[b.n] ||= { roll: 0, dx: 1, dy: 0 });
         if (d > 0.01) { r.roll += d; r.dx = dx / d; r.dy = dy / d; }
         last[b.n] = { x: b.x, y: b.y };
         return { n: b.n, x: b.x, y: b.y, roll: r.roll, dx: r.dx, dy: r.dy, ...(b.in ? { sink: (t - b.inAt) / SINK, pocket: b.pocket } : {}) };
-      })),
+      })); },
     });
     // the table at rest keeps each ball turned the way it stopped
     pool.rest = Object.fromEntries(Object.entries(rolled).map(([n, r]) => [n, r]));
@@ -578,10 +584,11 @@ export function renderPool() {
     // driven by the clock, not by frames: a hidden tab catches up instead of freezing mid-shot
     const step = () => {
       const i = Math.max(0, Math.floor(((performance.now() - t0) / 1000) * 60));
+      while (cues.length && cues[0][0] <= i) { const [, k] = cues.shift(); ctx.sound(k); if (k === 'break') { p3.view?.kick?.(Math.hypot(shot.vx, shot.vy) / 2600); try { navigator.vibrate?.(40); } catch {} } }
       if (i < frames.length) { pool.frames = frames[i]; drawPool(); pool.anim = requestAnimationFrame(step); }
       else { pool.frames = null; drawPool(); afterShot(); poolText(); }
     };
-    ctx.sound('capture');
+    ctx.sound('move'); // the tip on the cue ball
     pool.anim = requestAnimationFrame(step);
   }
   const myTurnNow = g.poolPly !== st.ply && mineNow(g) && st.broken;
@@ -959,6 +966,9 @@ function tanksGuide() {
 
 export function renderTanks() {
   const g = game(), st = g.state;
+  // health and wind on screen change only once the shell has landed
+  const flying = tanks3dOn() && !document.hidden && (!!tank.anim || (g.tankFresh === g.id && g.tankPly != null && st.ply !== g.tankPly && !!st.lastShot));
+  if (!flying || !g.shown) g.shown = { hp: st.hp, wind: st.wind };
   ctx.renderBars();
   if (g.tankFresh !== g.id) {
     g.tankFresh = g.id;
@@ -966,6 +976,8 @@ export function renderTanks() {
     tank.angle = foe.x < me.x ? 135 : 45;
     tank.power = 60;
     tank.weapon = 'shell';
+    tank.anim = null;
+    t3.view?.reset();
   }
   tanks3d();
   const fresh = g.tankPly != null && st.ply !== g.tankPly && !document.hidden;
@@ -994,7 +1006,8 @@ export function renderTanks() {
   else if (st.lastDrive && fresh && !reduce) playDrive(st.lastDrive);
   else if (!tank.anim) drawTanks();
   g.tankPly = st.ply;
-  $('#tWind').textContent = `💨 Wind ${st.wind > 0 ? '→' : st.wind < 0 ? '←' : ''} ${Math.abs(st.wind)}`;
+  const { wind } = g.shown;
+  $('#tWind').textContent = `💨 Wind ${wind > 0 ? '→' : wind < 0 ? '←' : ''} ${Math.abs(wind)}`;
   $('#tPull').classList.toggle('off', !mineNow(g) || !!tank.anim);
   $('#tpVal').textContent = Math.round(tank.power);
   $('#tAngle').value = Math.round(tank.angle);
@@ -1015,7 +1028,7 @@ export function renderTanks() {
   $('#tMoves').textContent = `${movesLeft} move${movesLeft === 1 ? '' : 's'} left`;
   const opp = ctx.opponents(g)[0];
   $('#tInfo').textContent = g.ended || st.result ? 'Game over'
-    : `Shots left: you ${st.shotsLeft[g.you]}, ${ctx.nameOf(g, opp)} ${st.shotsLeft[opp]} · Wind ${st.wind > 0 ? '→' : st.wind < 0 ? '←' : ''} ${Math.abs(st.wind)}`;
+    : `Shots left: you ${st.shotsLeft[g.you]}, ${ctx.nameOf(g, opp)} ${st.shotsLeft[opp]} · Wind ${wind > 0 ? '→' : wind < 0 ? '←' : ''} ${Math.abs(wind)}`;
   status(g.ended ? 'Game over' : mine ? (tanks3dOn() ? 'Your shot: aim, then pull or Fire' : 'Your shot: drag on the field to aim') : `${ctx.nameOf(g, st.turn)} is aiming…`, mine);
   ctx.renderPot();
 }
@@ -1346,7 +1359,7 @@ function tPullDown(e) {
 function tPullMove(e) {
   if (!tank.pulling) return;
   const h = $('#tPull').getBoundingClientRect().height;
-  const k = Math.max(0, Math.min(1, (e.clientY - tank.pulling.y) / (h * 0.85)));
+  const k = Math.max(0, Math.min(1, (e.clientY - tank.pulling.y) / Math.max(h * 0.85, 165))); // a short bar still gets a long, precise pull
   tank.pulling.k = k;
   tank.power = Math.round(5 + k * 95);
   $('#tpFill').style.setProperty('--p', k);
