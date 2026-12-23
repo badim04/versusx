@@ -622,4 +622,72 @@ const rpsH = {
   ],
 };
 
-export const HOWTO = { draft: draughts, connect4, whot, jackpot, blackjack, wordhunt, archery, chess, ludo, pool, hoops: hoopsH, tanks: tanksH, racing: racingH, wordduel: wordduelH, picture: pictureH, numduel: numduelH, rps: rpsH };
+// ---------- Block Duel, Bubble Shooter, Knockout, Sea Battle ----------
+const cube = (x, y, c, anim = '') => `<g transform="translate(${x},${y})">${anim ? `<g opacity="0">${anim}` : ''}<rect width="20" height="20" rx="5" fill="${c}"/><rect x="4" y="4" width="12" height="11" rx="3" fill="#fff" opacity=".35"/>${anim ? '</g>' : ''}</g>`;
+const grid8 = (x0, y0, n = 6) => Array.from({ length: n * n }, (_, i) => `<rect x="${x0 + (i % n) * 22}" y="${y0 + Math.floor(i / n) * 22}" width="20" height="20" rx="4" fill="#26356f"/>`).join('');
+const blocksH = {
+  slides: [
+    { title: 'Same pieces, own board', text: 'You both get the same three pieces. Drag them onto your own board, in any order.',
+      art: svg(QB, `${grid8(30, 34)}${cube(52, 122, '#ffd02e')}${cube(74, 122, '#ffd02e')}${cube(52, 144, '#ffd02e')}${cube(74, 144, '#ffd02e')}<g>${move('0,0;0,0;-124,0;-124,0', '0;.2;.6;1', 3)}${cube(220, 144, '#25c3f0')}${cube(242, 144, '#25c3f0')}${cube(264, 144, '#25c3f0')}</g>`) },
+    { title: 'Fill a line to clear it', text: 'Full rows and columns burst. Two at once pays three times as much as one, three at once six times.',
+      art: svg(QB, `${grid8(94, 34)}<g>${an('opacity', '1;1;0;0', '0;.5;.65;1', 2.6)}${[0, 1, 2, 3, 4, 5].map((i) => cube(94 + i * 22, 144, '#ff4d5e')).join('')}</g>${badge(250, 80, '+10', '#c8ff3d', '#16264a', appear(0.55, 2.6))}`) },
+    { title: 'Keep the streak', text: 'Clear something at least every third piece and your streak grows: up to ×4 on every line.',
+      art: svg(QB, `${emo(160, 96, '🔥', 54)}${badge(90, 150, '×1.5', '#ffb347', '#16264a', appear(0.1, 3))}${badge(160, 150, '×2', '#ff9330', '#16264a', appear(0.35, 3))}${badge(230, 150, '×2.5', '#ff4d5e', '#fff', appear(0.6, 3))}`) },
+  ],
+  rules: [
+    { h: 'Playing', items: ['2 minutes (or 1). Both play at the same time and get exactly the same pieces in the same order.', 'Three pieces at a time; the next three come when all are down. Pieces do not turn.'] },
+    { h: 'Points', items: ['1 for every square you put down.', 'Lines: one 10, two 30, three 60, four 100, times your streak.', 'An empty board after a clear: +150.', 'Nothing fits any more: the board bursts, −50, and you start clean.'] },
+    { h: 'Winning', items: ['Most points when time runs out wins; level is a draw.'] },
+  ],
+};
+const dotB = (x, y, c, r = 13) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><circle cx="${x - 4}" cy="${y - 5}" r="${r * 0.28}" fill="#fff" opacity=".75"/>`;
+const bubblesH = {
+  slides: [
+    { title: 'Match three', text: 'Drag to aim, let go to shoot. Three or more of a colour touching each other pop. Shots bounce off the walls.',
+      art: svg(QB, `${dotB(120, 40, '#2f9bff')}${dotB(147, 40, '#ff3f5f')}${dotB(174, 40, '#ff3f5f')}${dotB(201, 40, '#ffc21f')}<path d="M160 165 L230 100 L172 64" stroke="#fff" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round" fill="none"/><g>${move('0,0;0,0;70,-65;1,-102;1,-102', '0;.2;.45;.7;1', 2.8)}${dotB(160, 168, '#ff3f5f')}</g>`) },
+    { title: 'Drop the rest', text: 'Whatever was only hanging from them falls. Fallen bubbles score double.',
+      art: svg(QB, `${dotB(133, 34, '#2f9bff')}${dotB(187, 34, '#ffc21f')}<g>${an('opacity', '1;1;0;0', '0;.35;.45;1', 2.6)}${dotB(160, 58, '#ff3f5f')}</g><g>${move('0,0;0,0;0,130;0,130', '0;.45;.85;1', 2.6)}${dotB(146, 82, '#2fcf6a')}${dotB(173, 82, '#b04bff')}</g>`) },
+    { title: 'Send rows', text: 'Big pops push a row of bubbles onto the other board, and block rows coming at you. Past the red line and you are out.',
+      art: svg(QB, `<rect x="40" y="25" width="100" height="150" rx="10" fill="#0c2a52"/><rect x="180" y="25" width="100" height="150" rx="10" fill="#0c2a52"/><path d="M182 150 h96" stroke="#ff5470" stroke-width="3" stroke-dasharray="8 6"/><g>${move('0,-24;0,-24;0,0;0,0', '0;.4;.6;1', 2.6)}${[0, 1, 2, 3].map((i) => dotB(194 + i * 24, 42, ['#ff3f5f', '#2f9bff', '#2fcf6a', '#ffc21f'][i], 11)).join('')}</g>${badge(90, 100, 'POP ×6', '#c8ff3d', '#16264a', appear(0.1, 2.6))}`) },
+  ],
+  rules: [
+    { h: 'Playing', items: ['2 minutes (or 1). Both play at once with the same bubbles in the same order.', 'Tap the bubbles at the bottom to swap this one with the next.', 'Five shots without a pop (in a row) bring a row down on you.'] },
+    { h: 'Points and rows', items: ['Popped: 10 each. Fallen: 20 each. Pops in a row pay up to double.', 'Every bubble past the first three fills your meter, fallen ones twice. A full meter sends a row, or cancels one on its way to you.', 'Rows sent to you land the next time you miss.', 'Clearing the board: +200.'] },
+    { h: 'Winning', items: ['Bubbles across the red line: you are out and lose at once.', 'Otherwise most points when time runs out wins; level is a draw.'] },
+  ],
+};
+const bearA = (x, y, c, anim = '') => `<g>${anim}<circle cx="${x}" cy="${y}" r="15" fill="${c}"/><circle cx="${x}" cy="${y - 3}" r="10" fill="#fff"/><circle cx="${x - 8}" cy="${y - 11}" r="4" fill="#fff"/><circle cx="${x + 8}" cy="${y - 11}" r="4" fill="#fff"/><circle cx="${x - 3}" cy="${y - 5}" r="1.6" fill="#222"/><circle cx="${x + 3}" cy="${y - 5}" r="1.6" fill="#222"/><circle cx="${x}" cy="${y - 1}" r="2" fill="#222"/></g>`;
+const iceA = '<ellipse cx="160" cy="104" rx="120" ry="76" fill="#bfe6f5"/><ellipse cx="160" cy="100" rx="120" ry="74" fill="#f2fbff"/>';
+const knockoutH = {
+  slides: [
+    { title: 'Aim every bear', text: 'Drag from a bear: the longer the arrow, the harder it goes. They can\'t see your aim, you can\'t see theirs.',
+      art: svg('#1d7fae', `${iceA}${bearA(120, 135, '#ff5a3c')}${bearA(200, 60, '#2f8dff')}<path d="M128 122 L180 78" stroke="#ffc21f" stroke-width="7" stroke-linecap="round"/><path d="M190 69 L183 86 L172 74 Z" fill="#ffc21f"/>`) },
+    { title: 'Launch together', text: 'When both are ready, everyone goes at once. Off the edge is out.',
+      art: svg('#1d7fae', `${iceA}${bearA(120, 135, '#ff5a3c', move('0,0;0,0;62,-54;66,-58;66,-58', '0;.2;.5;.7;1', 2.8))}${bearA(205, 62, '#2f8dff', move('0,0;0,0;0,0;60,-42;60,-42', '0;.2;.48;.8;1', 2.8))}`) },
+    { title: 'The ice shrinks', text: 'After every launch the cracked outer ring breaks away, with anyone still on it. Don\'t finish near the edge.',
+      art: svg('#1d7fae', `<g>${an('opacity', '1;1;0;0', '0;.45;.6;1', 2.8)}${iceA}</g><ellipse cx="160" cy="100" rx="92" ry="56" fill="#f2fbff" stroke="#ff5a3c" stroke-width="2" stroke-dasharray="6 5"/>${bearA(160, 104, '#ff5a3c')}`) },
+  ],
+  rules: [
+    { h: 'Each round', items: ['25 seconds to aim, then both launch at the same moment. A bear you don\'t aim stays put.', 'Bears bounce off each other: a hard straight hit passes nearly all the speed on.', 'After the launch the marked ring breaks off, and anyone on it goes in.'] },
+    { h: 'Winning', items: ['Last team with a bear on the ice wins.', 'If both teams lose their last bears in the same round, the one that stayed on longer wins.', 'If the last ring is reached, most bears wins; level is a draw.'] },
+  ],
+};
+const seaGrid = (x0, y0) => `<rect x="${x0}" y="${y0}" width="120" height="120" fill="#1fa0c4"/>${[0, 1, 2, 3, 4, 5].map((i) => `<path d="M${x0 + i * 24} ${y0} v120 M${x0} ${y0 + i * 24} h120" stroke="#fff" stroke-opacity=".5"/>`).join('')}`;
+const shipA = (x, y, len, v) => `<rect x="${x + 4}" y="${y + 4}" width="${v ? 16 : len * 24 - 8}" height="${v ? len * 24 - 8 : 16}" rx="8" fill="#dbe9f2" stroke="#5f7f9c" stroke-width="2"/>`;
+const seaH = {
+  slides: [
+    { title: 'Hide your fleet', text: 'Drag a ship to move it, tap it to turn it, or shuffle until you like it. Ships never touch each other, not even at the corners.',
+      art: svg('#0f4a78', `${seaGrid(100, 40)}${shipA(100, 40, 3)}${shipA(196, 64, 3, true)}${shipA(124, 112, 2)}`) },
+    { title: 'Take a shot', text: 'Tap a square, then Fire (or tap it again). A hit gives you another shot. A miss passes the turn.',
+      art: svg('#0f4a78', `${seaGrid(100, 40)}<circle cx="136" cy="76" r="7" fill="none" stroke="#fff" stroke-width="3"/>${emo(184, 110, '🔥', 24, appear(0.35, 2.6))}${emo(208, 110, '🔥', 24, appear(0.65, 2.6))}`) },
+    { title: 'Sink them all', text: 'When a ship goes down, the water around it is marked for you: nothing can be there.',
+      art: svg('#0f4a78', `${seaGrid(100, 40)}${shipA(124, 88, 3)}${[136, 160, 184].map((x) => emo(x, 108, '🔥', 20)).join('')}${[112, 136, 160, 184, 208].map((x) => `<circle cx="${x}" cy="76" r="3" fill="#fff"/><circle cx="${x}" cy="124" r="3" fill="#fff"/>`).join('')}`) },
+  ],
+  rules: [
+    { h: 'Fleets', items: ['8×8: ships of 4, 3, 2 and 2 squares. 10×10: 5, 4, 3, 3 and 2.', 'Ships never touch, so there is always one square of water between them.'] },
+    { h: 'Turns', items: ['Who fires first is random. 25 seconds a shot: out of time, the shot is lost.', 'A hit shoots again; a miss passes the turn.'] },
+    { h: 'Winning', items: ['Sink every ship on the other side.'] },
+  ],
+};
+
+export const HOWTO = { draft: draughts, connect4, whot, jackpot, blackjack, wordhunt, archery, chess, ludo, pool, hoops: hoopsH, tanks: tanksH, racing: racingH, wordduel: wordduelH, picture: pictureH, numduel: numduelH, rps: rpsH, blocks: blocksH, bubbles: bubblesH, knockout: knockoutH, sea: seaH };

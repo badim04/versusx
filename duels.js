@@ -117,8 +117,8 @@ function renderNum() {
     <div class="numCoin hidden" id="numCoin"><p id="coinText"></p></div>
     <div class="numPick" id="numPick"><h3>Hide your number</h3><p class="muted">0 to ${st.max}. ${esc(ctx.nameOf(g, o))} has to find it.</p></div>
     <div class="numCols hidden" id="numPlay">
-      <div class="numCol mine"><h4>Their number is</h4><div class="numRange" id="numRangeMe"></div><ol class="numList" id="numListMe"></ol></div>
-      <div class="numCol theirs"><h4 id="numTheirsH"></h4><div class="numRange" id="numRangeThem"></div><ol class="numList" id="numListThem"></ol></div>
+      <div class="numCol mine"><h4>Their number is between</h4><div class="numRange" id="numRangeMe"></div><ol class="numList" id="numListMe"></ol><p class="numSay" id="numSay"></p></div>
+      <div class="numCol theirs"><h4 id="numTheirsH"></h4><div class="numRange" id="numRangeThem"></div><p class="numNear" id="numNear"></p></div>
     </div>
     <div class="numEntry" id="numEntry">
       <div class="numShow"><button class="numAlt" id="numAlt" type="button"></button>
@@ -136,8 +136,8 @@ function renderNum() {
   const busy = Date.now() < (g.numBusyUntil || 0);
   const can = !g.ended && !st.result && !g.pending && !busy && (picking ? st.mine == null : st.turn === g.you);
   $('#numEntry').classList.toggle('off', !can);
-  $('#numAlt').textContent = picking ? '🎲' : '½';
-  $('#numAlt').setAttribute('aria-label', picking ? 'Random number' : 'The middle of what is left');
+  $('#numAlt').textContent = '🎲';
+  $('#numAlt').setAttribute('aria-label', picking ? 'Random number' : 'A lucky guess from what is left');
   for (const b of $('#numEntry').querySelectorAll('button')) b.disabled = !can;
   if (can && !touch && document.activeElement !== $('#numIn')) $('#numIn').focus();
   if (picking) {
@@ -166,18 +166,26 @@ function renderNum() {
   const range = (b, list, secret) => {
     const lo = (b.lo / st.max) * 100, hi = ((b.hi + 1) / (st.max + 1)) * 100;
     const marks = list.filter((x) => x.n != null).map((x) => `<i class="${x.hint}" style="left:${(x.n / st.max) * 100}%"></i>`).join('');
-    return `<b class="span">${b.lo >= b.hi ? b.lo : `${b.lo}<em>to</em>${b.hi}`}</b><div class="bar"><div class="left" style="left:${lo}%;width:${Math.max(1.5, hi - lo)}%"></div>${marks}${secret != null ? `<i class="secret" style="left:${(secret / st.max) * 100}%"></i>` : ''}</div>`;
+    return `<b class="span">${b.lo >= b.hi ? `<u>${b.lo}</u>` : `<u>${b.lo}</u><em>and</em><u>${b.hi}</u>`}</b><div class="bar"><div class="left" style="left:${lo}%;width:${Math.max(1.5, hi - lo)}%"></div>${marks}${secret != null ? `<i class="secret" style="left:${(secret / st.max) * 100}%"></i>` : ''}</div>`;
   };
   const line = (x) => `<li class="${x.hint}">${x.n == null ? '<em>out of time</em>' : `<b>${x.n}</b>`}<span>${x.hint === 'higher' ? '▲ higher' : x.hint === 'lower' ? '▼ lower' : x.hint === 'right' ? '🎯' : ''}</span></li>`;
-  $('#numRangeMe').innerHTML = range(st.bounds[g.you], st.guesses[g.you], st.theirs);
+  numDraw($('#numRangeMe'), range(st.bounds[g.you], st.guesses[g.you], st.theirs));
   $('#numListMe').innerHTML = [...st.guesses[g.you]].reverse().map(line).join('');
-  $('#numTheirsH').textContent = `They think your ${st.mine} is`;
-  $('#numRangeThem').innerHTML = range(st.bounds[o], st.guesses[o], st.mine);
-  $('#numListThem').innerHTML = [...st.guesses[o]].reverse().map(line).join('');
+  const mb = st.bounds[g.you], room = mb.hi - mb.lo + 1;
+  $('#numSay').textContent = st.theirs != null ? `It was ${st.theirs}` : room <= 1 ? "You've got it. Say it!" : room <= 4 ? `Only ${room} left. Red hot!` : room <= 15 ? `${room} left. Getting warm` : `${room} numbers left`;
+  $('#numSay').className = `numSay ${room <= 4 ? 'hot' : room <= 15 ? 'warm' : ''}`;
+  $('#numTheirsH').innerHTML = `Yours is <b>${st.mine}</b>. ${esc(ctx.nameOf(g, o))} thinks it's between`;
+  numDraw($('#numRangeThem'), range(st.bounds[o], st.guesses[o], st.mine));
+  // how close they are getting to yours: the part that makes you sweat
+  const theirLast = st.guesses[o].filter((x) => x.n != null).at(-1), gap = theirLast && Math.abs(theirLast.n - st.mine);
+  $('#numNear').textContent = !theirLast ? "They haven't guessed yet" : gap === 0 ? `They said ${theirLast.n}. That's it!` : gap <= Math.max(2, st.max * 0.03) ? `They said ${theirLast.n}. So close!` : gap <= st.max * 0.12 ? `They said ${theirLast.n}. Getting warm…` : `They said ${theirLast.n}. Miles off`;
+  $('#numNear').className = `numNear ${theirLast && gap <= Math.max(2, st.max * 0.03) ? 'hot' : ''}`;
+  if (g.numTheirs != null && st.guesses[o].length > g.numTheirs && theirLast) { ctx.sound(gap <= Math.max(2, st.max * 0.03) ? 'alert' : 'card'); if (gap <= Math.max(2, st.max * 0.03)) { try { navigator.vibrate?.([40, 40, 40]); } catch {} } }
+  g.numTheirs = st.guesses[o].length;
   numShow();
-  // fresh answer to my last guess: a quick pop
+  // fresh answer to my last guess: the arrow sweeps across the range
   const myLast = st.guesses[g.you].at(-1), n = st.guesses[g.you].length;
-  if (g.numSeen != null && n > g.numSeen && myLast && myLast.hint !== 'skip') { ctx.bigPop(myLast.hint === 'right' ? '🎯 FOUND IT' : myLast.hint === 'higher' ? '▲ HIGHER' : '▼ LOWER', false); ctx.sound(myLast.hint === 'right' ? 'capture' : 'move'); }
+  if (g.numSeen != null && n > g.numSeen && myLast && myLast.hint !== 'skip') { if (myLast.hint === 'right') ctx.bigPop('🎯 FOUND IT', false); else { const r = $('#numRangeMe'); r.dataset.hint = `${myLast.n} ${myLast.hint === 'higher' ? '▲ higher' : '▼ lower'}`; r.classList.remove('up', 'down'); void r.offsetWidth; r.classList.add(myLast.hint === 'higher' ? 'up' : 'down'); } ctx.sound(myLast.hint === 'right' ? 'capture' : 'move'); }
   g.numSeen = n;
   $('#numWait').textContent = '';
   status(g.ended ? 'Game over'
@@ -185,6 +193,13 @@ function renderNum() {
     : st.found ? 'They found yours. Last chance: find theirs to draw!'
     : can ? 'Your guess' : `${ctx.nameOf(g, o)} is guessing…`, can);
   ctx.renderPot();
+}
+// redraw only when something changed, and let the bar glide to its new size instead of jumping
+function numDraw(el, html) {
+  if (el._h === html) return;
+  const was = el.querySelector('.left')?.style.cssText; el._h = html; el.innerHTML = html;
+  const now = el.querySelector('.left');
+  if (was && now) { const to = now.style.cssText; now.style.cssText = was; void now.offsetWidth; now.style.cssText = to; }
 }
 const numVal = () => { const t = $('#numIn').value.replace(/\D/g, ''); return t === '' ? null : Number(t); };
 // the button says exactly what it will do
@@ -235,16 +250,25 @@ function renderWord() {
   // a word was just finished: show it for a moment
   const done = st.done.at(-1);
   if (g.wdDone != null && st.done.length > g.wdDone && done) {
-    ctx.bigPop(done.by === g.you ? `YOU GOT ${done.word.toUpperCase()}` : `IT WAS ${done.word.toUpperCase()}`, done.by && done.by !== g.you);
+    ctx.bigPop(done.by === g.you ? 'YOU GOT IT!' : done.by ? 'THEY GOT IT' : 'NOBODY GOT IT', done.by && done.by !== g.you);
     ctx.sound(done.by === g.you ? 'capture' : 'move');
+    g.wdHold = Date.now() + 1900; // read the word before the next one starts
+    setTimeout(() => { if (game() === g) renderWord(); }, 1930);
   }
   g.wdDone = st.done.length;
-  if (st.pattern) {
-    $('#wdClue').innerHTML = `Clue: <b>${esc(st.clue)}</b> · ${st.length} letters`;
-    $('#wdTiles').innerHTML = [...st.pattern].map((c) => `<span class="${c === '_' ? '' : 'got'}">${c === '_' ? '' : c}</span>`).join('');
+  const holding = Date.now() < (g.wdHold || 0);
+  if (st.pattern && !holding) {
+    $('#wdClue').innerHTML = `<small>${st.length} letters</small><b>${esc(st.clue)}</b>`;
+    // only the letters that have just been found flip over
+    const was = g.wdWas?.n === st.n ? g.wdWas.p : '_'.repeat(st.pattern.length); let k = 0;
+    if (g.wdWas?.p !== st.pattern || g.wdWas?.n !== st.n) $('#wdTiles').innerHTML = [...st.pattern].map((c, i) => `<span class="${c === '_' ? '' : `got ${was[i] === '_' ? 'flip' : ''}`}" ${c !== '_' && was[i] === '_' ? `style="animation-delay:${k++ * 0.12}s"` : ''}>${c === '_' ? '' : c}</span>`).join('');
+    g.wdWas = { n: st.n, p: st.pattern };
+    $('#wdTiles').style.setProperty('--len', st.pattern.length);
+    $('#wdGo').innerHTML = `Solve <small>+${30 + 5 * [...st.pattern].filter((c) => c === '_').length}</small>`;
   } else if (done) {
-    $('#wdClue').innerHTML = `Last word (${esc(done.clue)})`;
-    $('#wdTiles').innerHTML = [...done.word].map((c) => `<span class="got">${c}</span>`).join('');
+    $('#wdClue').innerHTML = `<small>That was</small><b>${esc(done.clue)}</b>`; g.wdWas = null; $('#wdTiles').style.setProperty('--len', done.word.length);
+    $('#wdTiles').innerHTML = [...done.word].map((c, i) => `<span class="got ${g.wdFlip === done.word ? '' : 'flip'}" style="animation-delay:${i * 0.07}s">${c}</span>`).join('');
+    g.wdFlip = done.word;
   }
   const e = st.log.at(-1);
   $('#wdNews').innerHTML = !e ? `${st.turn === g.you ? 'You start' : `${esc(ctx.nameOf(g, st.turn))} starts`}. Guess a letter, or solve it.`
@@ -253,7 +277,7 @@ function renderWord() {
     : `${esc(who(g, e.side))} said <b>${esc(e.word.toUpperCase())}</b>: ${e.right ? `<span class="ok">right! +${e.points}</span>` : '<span class="bad">wrong, −15</span>'}`;
   if (e && g.wdPly !== st.ply && e.side !== g.you) ctx.sound(e.count || e.right ? 'capture' : 'card');
   g.wdPly = st.ply;
-  const mine = !g.ended && !st.result && st.turn === g.you && !g.pending && !!st.pattern;
+  const mine = !g.ended && !st.result && st.turn === g.you && !g.pending && !!st.pattern && !holding;
   for (const b of document.querySelectorAll('[data-wdk]')) {
     const c = b.dataset.wdk, tried = st.guessed.includes(c), wrong = st.wrong.includes(c);
     b.className = tried ? (wrong ? 'no' : 'yes') : '';
@@ -345,7 +369,7 @@ export function initDuels(c) {
     if (t.dataset.rps) { if (send({ action: 'throw', pick: t.dataset.rps })) { ctx.sound('move'); renderRps(); } return; }
     if (t.dataset.wdk) { if (send({ action: 'letter', letter: t.dataset.wdk })) { t.classList.add('sent'); try { navigator.vibrate?.(8); } catch {} } return; }
     if (t.dataset.nk) return numKey(t.dataset.nk);
-    if (t.id === 'numAlt') { const b = g.state.bounds[g.you], m = g.state.max; $('#numIn').value = g.state.phase === 'pick' ? Math.floor(Math.random() * (m + 1)) : Math.floor((b.lo + b.hi) / 2); return numShow(); }
+    if (t.id === 'numAlt') { const b = g.state.bounds[g.you], m = g.state.max; $('#numIn').value = g.state.phase === 'pick' ? Math.floor(Math.random() * (m + 1)) : b.lo + Math.floor(Math.random() * (b.hi - b.lo + 1)); ctx.sound('deal'); return numShow(); }
     if (t.id === 'numGo') return numGuess();
     if (t.id === 'picPass') { send({ action: 'pass' }); return; }
   });

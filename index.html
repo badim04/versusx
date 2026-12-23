@@ -296,6 +296,54 @@
           <p class="poolInfo" id="tInfo"></p>
         </div>
         <div class="duel hidden" id="duelTable"><div class="duelBody" id="duelBody"></div></div>
+        <div class="duel arc hidden" id="blocksTable">
+          <div class="board3d arcStage" id="blocks3d"></div>
+          <div class="arcHud">
+            <div class="ahSide mine"><small>You</small><b id="blocksMe">0</b><div class="ahTag" id="blocksTag"></div></div>
+            <div class="ahClock" id="blocksTime">2:00</div>
+            <div class="ahSide them" id="blocksThem"><div class="ahText"><small id="blocksThemName"></small><b id="blocksThemScore">0</b><em class="ahNews" id="blocksThemNews"></em></div><canvas id="blocksMini" width="96" height="96" aria-hidden="true"></canvas></div>
+            <div class="arcLead" id="blocksLead" aria-hidden="true"><i></i></div>
+          </div>
+          <div class="arcPop" id="blocksPop" role="status"></div>
+          <div class="arcCount hidden" id="blocksCount" aria-live="assertive"></div>
+          <p class="arcNo3d">This game needs 3D graphics, which this browser has switched off.</p>
+        </div>
+        <div class="duel arc hidden" id="bubblesTable">
+          <div class="board3d arcStage" id="bubbles3d"></div>
+          <div class="arcHud">
+            <div class="ahSide mine"><small>You</small><b id="bubblesMe">0</b><div class="ahTag" id="bubblesTag"></div></div>
+            <div class="ahClock" id="bubblesTime">2:00</div>
+            <div class="ahSide them" id="bubblesThem"><div class="ahText"><small id="bubblesThemName"></small><b id="bubblesThemScore">0</b><em class="ahNews" id="bubblesThemNews"></em></div><canvas id="bubblesMini" width="88" height="112" aria-hidden="true"></canvas></div>
+            <div class="arcLead" id="bubblesLead" aria-hidden="true"><i></i></div>
+          </div>
+          <div class="arcWarn hidden" id="bubblesWarn"></div>
+          <div class="arcPop" id="bubblesPop" role="status"></div>
+          <div class="arcCount hidden" id="bubblesCount" aria-live="assertive"></div>
+          <p class="arcNo3d">This game needs 3D graphics, which this browser has switched off.</p>
+        </div>
+        <div class="duel arc hidden" id="knockoutTable">
+          <div class="board3d arcStage" id="knockout3d"></div>
+          <div class="arcHud slim">
+            <div class="ahSide mine"><small>You</small><div class="ahIcons" id="knockoutMe"></div></div>
+            <div class="ahRound" id="knockoutRound"></div>
+            <div class="ahSide them"><div class="ahText"><small id="knockoutThemName"></small><div class="ahIcons" id="knockoutThem"></div></div></div>
+          </div>
+          <div class="arcFoot"><p class="arcHint" id="knockoutHint"></p><button class="arcGo hidden" id="knockoutGo" type="button"></button></div>
+          <div class="arcPop" id="knockoutPop" role="status"></div>
+          <p class="arcNo3d">This game needs 3D graphics, which this browser has switched off.</p>
+        </div>
+        <div class="duel arc hidden" id="seaTable">
+          <div class="board3d arcStage" id="sea3d"></div>
+          <div class="arcHud slim">
+            <div class="ahSide mine"><small>Your fleet</small><div class="ahIcons" id="seaMe"></div></div>
+            <div class="ahSide them"><div class="ahText"><small id="seaThemName"></small><div class="ahIcons" id="seaThem"></div></div></div>
+          </div>
+          <div class="arcFoot"><p class="arcHint" id="seaHint"></p>
+            <div class="seaRow" id="seaPlace"><button class="arcGo quiet" id="seaShuffle" type="button">Shuffle</button><button class="arcGo ready" id="seaReady" type="button">Ready</button></div>
+            <div class="seaRow hidden" id="seaAim"><canvas id="seaMini" width="180" height="180" aria-label="Your own sea"></canvas><button class="arcGo" id="seaFire" type="button"></button></div></div>
+          <div class="arcPop" id="seaPop" role="status"></div>
+          <p class="arcNo3d">This game needs 3D graphics, which this browser has switched off.</p>
+        </div>
         <div class="racing hidden" id="racingTable">
           <div class="rcView" id="rcView">
             <canvas id="rcFlat" class="rcFlat hidden" aria-label="Race map"></canvas>

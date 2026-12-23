@@ -4,6 +4,7 @@ import * as c4 from '/versusx/games/connect4/rules.js';
 import { HOWTO } from '/versusx/howto.js';
 import { icon, poster, heroArt } from '/versusx/art.js';
 import { initNewGames, NEW_RENDER, newFeed } from '/versusx/newgames.js';
+import { initArcade, ARCADE_RENDER, ARCADE, TIMED, arcadeFeed, arcadeDetail, arcadeRows, arcadeSettle } from '/versusx/arcade.js';
 import { initDuels, DUEL_RENDER, DUELS, duelFeed } from '/versusx/duels.js';
 import { initRacing, renderRacing, racingSnap, racingFeed, racingDetail, preloadRacing } from '/versusx/racing.js';
 import { unlock as unlockAudio, sfx, say, setMood, toggle as toggleSound, prefs as soundPrefs } from '/versusx/audio.js';
@@ -42,6 +43,10 @@ const GAME_LIST = [
   { id: 'archery', name: 'Archery', live: true, cat: 'sports', desc: 'Read the wind, steady your aim, hit the gold.' },
   { id: 'pool', name: '8-Ball', live: true, cat: 'sports', desc: 'Pot your group, then the black. Real table physics.' },
   { id: 'hoops', name: 'Basketball', live: true, cat: 'sports', desc: '60-second shootout. Swish for 3, get on fire.' },
+  { id: 'blocks', name: 'Block Duel', live: true, cat: 'arcade', desc: 'Same pieces, your own board. Clear lines, build streaks, outscore them before time runs out.' },
+  { id: 'knockout', name: 'Knockout', live: true, cat: 'arcade', desc: 'Aim your bears, launch together, knock theirs off the ice before it breaks away.' },
+  { id: 'bubbles', name: 'Bubble Shooter', live: true, cat: 'arcade', desc: 'Match three, drop the rest, and send rows crashing down on the other side.' },
+  { id: 'sea', name: 'Sea Battle', live: true, cat: 'strategy', desc: 'Hide your fleet, hunt theirs. A hit earns another shot.' },
   { id: 'wordduel', name: 'Word Duel', live: true, cat: 'word', desc: 'Same hidden word, take turns. Right letters score, wrong ones cost. Fewest guesses wins.' },
   { id: 'picture', name: 'Picture Guess', live: true, cat: 'word', desc: 'We drop a picture puzzle. First to type what it says wins the round.' },
   { id: 'numduel', name: 'Number Duel', live: true, cat: 'quick', desc: 'Hide a number, coin flip, then take turns: higher or lower? First to find it wins.' },
@@ -135,6 +140,26 @@ const GAME_META = {
     formats: [{ id: '2p', label: '1v1', sub: '3 laps', n: 2, opt: '3 laps' }, { id: '2q', label: 'Quick 1v1', sub: '2 laps', n: 2, opt: '2 laps' }, { id: '4p', label: '4 players', sub: '3 laps', n: 4, opt: '3 laps' }],
     friendFormat: '2p', optName: 'Laps',
   },
+  blocks: {
+    name: 'Block Duel', bots: true,
+    sub: 'Same pieces for both · clear rows and columns · streaks multiply your points · most points wins',
+    formats: [{ id: '120s', label: '2 minutes', sub: 'Classic' }, { id: '60s', label: '1 minute', sub: 'Quick' }], friendFormat: '120s',
+  },
+  knockout: {
+    name: 'Knockout', bots: true,
+    sub: 'Aim every bear · both launch at once · the outer ring breaks off each round · last team on the ice wins',
+    formats: [{ id: '4', label: '4 bears each', sub: 'Classic' }, { id: '3', label: '3 bears each', sub: 'Quick' }], friendFormat: '4',
+  },
+  bubbles: {
+    name: 'Bubble Shooter', bots: true,
+    sub: 'Same bubbles for both · big pops send rows to the other side · don\'t cross the line',
+    formats: [{ id: '120s', label: '2 minutes', sub: 'Classic' }, { id: '60s', label: '1 minute', sub: 'Quick' }], friendFormat: '120s',
+  },
+  sea: {
+    name: 'Sea Battle', bots: true,
+    sub: 'Hide your ships · take turns to fire · a hit shoots again · sink the whole fleet',
+    formats: [{ id: '8', label: '8×8 · 4 ships', sub: 'Quick' }, { id: '10', label: '10×10 · 5 ships', sub: 'Classic' }], friendFormat: '8',
+  },
   wordduel: {
     name: 'Word Duel', bots: true,
     sub: 'Same hidden word · guess letters in turn · wrong letters cost points · solve it early for more',
@@ -216,7 +241,7 @@ const REASONS = {
   'no-moves': 'No moves left', resign: 'Resigned', timeout: 'Time ran out', abandoned: 'Left the match',
   repetition: 'Same position three times', '25-move-rule': '25 king moves without a capture',
   '16-move-rule': 'Endgame move limit', '5-move-rule': 'Endgame move limit', aborted: 'No first move was made',
-  points: 'Most points after all rounds',
+  points: 'Most points wins',
   checkup: 'Check up! Last card played', 'market-finished': 'Market finished: lowest card count wins',
   jackpot: 'Jackpot!', 'most-points': 'Time up: most points wins',
   found: 'Found the number', 'both-found': 'Both found it in the same number of turns', turns: 'Turn limit reached',
@@ -224,6 +249,7 @@ const REASONS = {
   checkmate: 'Checkmate', stalemate: 'Stalemate: no legal move', 'fifty-move': '50 moves without a capture or pawn move',
   insufficient: 'Not enough pieces left to checkmate', 'all-home': 'All tokens home', eight: 'Potted the 8 ball',
   'early-eight': 'The 8 went in too early', 'scratch-on-eight': 'Scratched on the 8', 'wrong-pocket': 'The 8 went in the wrong pocket', 'foul-on-eight': 'Foul while potting the 8', knockout: 'Knocked out', health: 'Most health left',
+  overflow: 'The bubbles crossed the line', standing: 'Most bears left on the ice', 'last-in': 'Everyone fell: the last bear to go in wins it', fleet: 'The whole fleet is sunk',
   finished: 'First across the line', time: 'Time limit: furthest ahead wins',
 };
 
@@ -236,7 +262,7 @@ const app = {
 
 // ---------- sound (tiny synthesized clicks, no files) ----------
 // game sounds and music live in audio.js
-const sound = (kind) => sfx(kind);
+const sound = (kind, k) => sfx(kind, k);
 addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
 
 // Signed in and nothing touched for 30 minutes (and not in a live game): sign out, like a bank app.
@@ -285,6 +311,7 @@ function bigPop(text, bad = false) {
   const el = $('#bigPop');
   el.textContent = text;
   el.className = `bigPop ${bad ? 'bad' : ''}`;
+  el.style.fontSize = text.length > 8 ? `min(64px, ${Math.round(112 / text.length * 10) / 10}vw)` : ''; // long words shrink to fit the phone
   void el.offsetWidth;
   el.classList.add('go');
   clearTimeout(bigPop.t);
@@ -637,7 +664,7 @@ function renderHero() {
 }
 
 // the cover picture for a game (rendered in 3D, see covers3d.js); games without one keep the drawn poster
-const COVERS = new Set(['draft', 'connect4', 'chess', 'whot', 'jackpot', 'blackjack', 'wordhunt', 'ludo', 'archery', 'pool', 'hoops', 'racing', 'tanks', 'wordduel', 'picture', 'numduel', 'rps']);
+const COVERS = new Set(['draft', 'connect4', 'chess', 'whot', 'jackpot', 'blackjack', 'wordhunt', 'ludo', 'archery', 'pool', 'hoops', 'racing', 'tanks', 'wordduel', 'picture', 'numduel', 'rps', 'blocks', 'bubbles', 'knockout', 'sea']);
 const cover = (id, eager = false) => (COVERS.has(id) ? `<img class="cover" src="/versusx/covers/${id}.jpg" alt="" ${eager ? '' : 'loading="lazy"'} decoding="async">` : poster(id));
 
 function tileHtml(g, { isNew = NEW_GAMES.includes(g.id) } = {}) {
@@ -653,7 +680,7 @@ const TOURNEY_NEED_DEFAULT = 64; // the server says the real number (players onl
 
 // Home: the welcome, four things to do now, what's popular, what's new, and the game types.
 // Kept short on purpose: every game lives on the Games page.
-const NEW_GAMES = ['wordduel', 'picture', 'numduel', 'rps'];
+const NEW_GAMES = ['blocks', 'knockout', 'bubbles', 'sea'];
 function quickActionsHtml() {
   const st = app.stats, offers = st ? Object.values(st.games).reduce((a, g) => a + g.offers, 0) : 0;
   const online = app.tourneys?.online ?? st?.online ?? 0, need = app.tourneys?.need || TOURNEY_NEED_DEFAULT, open = app.tourneys ? app.tourneys.open : online >= need;
@@ -1152,6 +1179,7 @@ const TABLE_3D = {
   draft: ['.boardWrap', '#draft3d'], blackjack: ['#bjTable', '#bj3d'], whot: ['#whotTable', '#whot3d'], jackpot: ['#jpTable', '#jp3d'],
   connect4: ['#c4Table', '#c43d'], archery: ['#arStage', '#ar3d'], chess: ['#chessTable', '#chess3d'], ludo: ['#ludoTable', '#ludo3d'],
   pool: ['#poolTable', '#pool3d'], hoops: ['#hoopsStage', '#hoops3d'], tanks: ['#tanksTable', '#tanks3d'],
+  blocks: ['#blocksTable', '#blocks3d'], bubbles: ['#bubblesTable', '#bubbles3d'], knockout: ['#knockoutTable', '#knockout3d'], sea: ['#seaTable', '#sea3d'],
 };
 const HAS_GL = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
 let wait3dTimer = null;
@@ -1168,7 +1196,7 @@ function open3d(game) {
   }, 150);
 }
 // fetch the 3D code early (while the player is still on the home or games page) so tables open at once
-const warm3d = () => ['/versusx/three-kit.js', '/versusx/board3d.js', '/versusx/cards3d.js', '/versusx/whot3d.js', '/versusx/c4-3d.js', '/versusx/archery3d.js', '/versusx/pool3d.js', '/versusx/hoops3d.js', '/versusx/tanks3d.js', '/versusx/ludo-3d.js', '/versusx/duel3d.js']
+const warm3d = () => ['/versusx/three-kit.js', '/versusx/board3d.js', '/versusx/cards3d.js', '/versusx/whot3d.js', '/versusx/c4-3d.js', '/versusx/archery3d.js', '/versusx/pool3d.js', '/versusx/hoops3d.js', '/versusx/tanks3d.js', '/versusx/ludo-3d.js', '/versusx/duel3d.js', '/versusx/blocks3d.js', '/versusx/bubbles3d.js', '/versusx/knockout3d.js', '/versusx/sea3d.js']
   .forEach((p, i) => setTimeout(() => import(p).catch(() => {}), i * 300));
 if (HAS_GL) setTimeout(() => (window.requestIdleCallback || ((f) => f()))(warm3d), 2000);
 
@@ -1180,7 +1208,7 @@ function setLayout(game) {
   $('#c4Table').classList.toggle('hidden', game !== 'connect4');
   $('#whTable').classList.toggle('hidden', game !== 'wordhunt');
   $('#arTable').classList.toggle('hidden', game !== 'archery');
-  for (const id of ['chess', 'ludo', 'pool', 'hoops', 'tanks', 'racing']) $(`#${id}Table`).classList.toggle('hidden', game !== id);
+  for (const id of ['chess', 'ludo', 'pool', 'hoops', 'tanks', 'racing', ...ARCADE]) $(`#${id}Table`).classList.toggle('hidden', game !== id);
   $('#duelTable').classList.toggle('hidden', !DUELS.has(game));
   $('#barTop').classList.toggle('hidden', game === 'jackpot' || game === 'racing'); // the table (or the race view) shows every seat itself
   $('.arena').classList.toggle('race', game === 'racing');
@@ -1323,7 +1351,7 @@ function onEnd(msg) {
   send({ type: 'profile' });
   // Let the last move play out on the board, call "Game over", then show the final results and the winner.
   // (Blackjack first shows the last round's hands face up.)
-  const settle = { blackjack: 3200, ludo: 2400, rps: 2900, picture: 2500, wordduel: 2300, numduel: 2300 }[g.game] || 1600; // see how it ended first
+  const settle = { blackjack: 3200, ludo: 2400, rps: 2900, picture: 2500, wordduel: 2300, numduel: 2300 }[g.game] || (ARCADE.has(g.game) ? arcadeSettle(g) : 1600); // see how it ended first
   setTimeout(() => {
     if (app.game !== g || app.screen !== 'play') return; // they already left
     if (g.result.reason !== 'aborted') { callout('Game over'); sound('end'); }
@@ -1463,7 +1491,7 @@ function draft3d(data) {
 function render(prevBoard, move) {
   const g = app.game;
   if (!g) return;
-  const own = { blackjack: renderBJ, whot: renderWhot, jackpot: renderJackpot, connect4: renderC4, wordhunt: renderWH, archery: renderAR, racing: renderRacing, ...NEW_RENDER, ...DUEL_RENDER }[g.game];
+  const own = { blackjack: renderBJ, whot: renderWhot, jackpot: renderJackpot, connect4: renderC4, wordhunt: renderWH, archery: renderAR, racing: renderRacing, ...NEW_RENDER, ...DUEL_RENDER, ...ARCADE_RENDER }[g.game];
   if (own) own();
   else renderDraughts(prevBoard, move);
   renderFeed();
@@ -1513,6 +1541,7 @@ function renderFeed() {
   const g = app.game, el = $('#feed');
   if (!g) return;
   if (g.game === 'racing') el.innerHTML = racingFeed(g);
+  else if (ARCADE.has(g.game)) el.innerHTML = arcadeFeed(g);
   else if (DUELS.has(g.game)) el.innerHTML = duelFeed(g);
   else if (NEW_RENDER[g.game]) {
     el.innerHTML = newFeed(g);
@@ -2025,7 +2054,7 @@ function bjAction(action) {
 function renderBars() {
   const g = app.game;
   const opps = opponents(g);
-  const pending = (side) => (g.clock?.decision ? !!g.clock.pending?.[side] : g.state.turn === side);
+  const pending = (side) => (TIMED.has(g.game) ? false : g.clock?.decision ? !!g.clock.pending?.[side] : g.state.turn === side);
   const detail = (side) => (g.game === 'blackjack' ? `${g.state.score[side] > 0 ? '+' : ''}${g.state.score[side]} pts`
     : g.game === 'whot' ? `${g.state.counts[side]} cards` : g.game === 'jackpot' ? `Team ${g.state.teams[side]}`
     : g.game === 'connect4' ? C4_NAMES[c4Colour(g.state, side)]
@@ -2035,6 +2064,7 @@ function renderBars() {
     : g.game === 'tanks' ? `${(g.shown?.hp || g.state.hp)[side]} health`
     : g.game === 'racing' ? racingDetail(g, side)
     : ['wordhunt', 'archery', 'hoops', 'wordduel', 'picture'].includes(g.game) ? `${g.state.scores[side]} pts`
+    : ARCADE.has(g.game) ? arcadeDetail(g, side)
     : g.game === 'rps' ? `Best of ${g.state.target * 2 - 1}`
     : g.game === 'numduel' ? (g.state.phase === 'pick' ? (g.state.hidden[side] ? 'Number hidden' : 'Hiding a number…') : many(g.state.guesses[side].filter((x) => x.n != null).length, 'guess', 'guesses'))
     : `${count(side)} pieces`);
@@ -2058,7 +2088,7 @@ function renderBars() {
       <span class="disc ${g.game === 'draft' || g.game === 'chess' ? side : g.game === 'connect4' ? `c4${c4Colour(g.state, side)}` : 'none'}"></span>
       ${p.avatar ? avatarHtml(p, 30) : ''}<div class="who"><b>${esc(p.name)}${voiceIcon(g, side)}</b>
         <small>${g.mode === 'online' ? `<span class="dot ${on ? 'on' : ''}"></span>` : ''}${esc(rating)} · ${esc(detail(side))}</small></div>
-      ${g.mode === 'online' && !g.clock?.realtime ? `<div class="clock" data-side="${side}"></div>` : ''}`;
+      ${g.mode === 'online' && !g.clock?.realtime && !TIMED.has(g.game) ? `<div class="clock" data-side="${side}"></div>` : ''}`;
   }
   tickClocks();
   // your turn just came round: a short buzz on phones
@@ -2078,7 +2108,7 @@ const fmt = (ms) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
-const ROUND_GAMES = new Set(['rps', 'archery', 'wordhunt', 'hoops', 'blackjack', 'picture']); // everyone decides at once
+const ROUND_GAMES = new Set(['rps', 'archery', 'wordhunt', 'hoops', 'blackjack', 'picture', 'knockout']); // everyone decides at once
 function tickClocks() {
   const g = app.game;
   if (!g || g.mode !== 'online' || !g.clock) return;
@@ -2178,6 +2208,7 @@ function finalResults(g) {
     case 'hoops': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.made?.[s] ?? 0} baskets`));
     case 'ludo': return seats.map((s) => row(s, `${st.tokens[s].filter((p) => p === 56).length}/${st.tokens[s].length} home`));
     case 'tanks': return seats.map((s) => row(s, `${Math.max(0, st.hp[s])} health`));
+    case 'blocks': case 'bubbles': case 'knockout': case 'sea': return arcadeRows(g, row);
     case 'wordduel': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.done.filter((d) => d.by === s).length} of ${st.total} words`));
     case 'picture': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.past.filter((p) => p.by === s).length} of ${st.rounds} pictures`));
     case 'rps': return seats.map((s) => row(s, `${st.wins[s]} won`, st.history.map((h) => ({ rock: '✊', paper: '✋', scissors: '✌️' })[h.picks[s]]).join(' ')));
@@ -3136,7 +3167,9 @@ function drawCard() {
     });
     return c;
   }
-  if (['wordduel', 'picture'].includes(g.game)) return bigText(`${g.state.scores[g.you]} : ${g.state.scores[opp1]}`, 'points');
+  if (['wordduel', 'picture', 'blocks', 'bubbles'].includes(g.game)) return bigText(`${g.state.scores[g.you]} : ${g.state.scores[opp1]}`, 'points');
+  if (g.game === 'knockout') return bigText(`${g.state.left[g.you]} : ${g.state.left[opp1]}`, 'bears left on the ice');
+  if (g.game === 'sea') return bigText(`${g.state.left[g.you].length} : ${g.state.left[opp1].length}`, 'ships afloat');
   if (g.game === 'rps') return bigText(`${g.state.wins[g.you]} : ${g.state.wins[opp1]}`, 'throws won');
   if (g.game === 'numduel') return bigText(`${g.state.theirs ?? '?'}`, 'their number');
   if (g.game === 'wordhunt' || g.game === 'archery') return bigText(`${g.state.scores[g.you]} : ${g.state.scores[opp1]}`, 'points');
@@ -4249,6 +4282,7 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'tGameSel') { app.tGame = e.target.value; renderTourneys(); }
   if (e.target.id === 'lbSel') send({ type: 'leaderboard', game: e.target.value });
 });
+initArcade({ app, send, esc, sound, toast, nameOf, renderBars: () => renderBars(), renderPot: () => renderPot() });
 initDuels({ app, send, esc, sound, toast, nameOf, bigPop, renderBars: () => renderBars(), renderPot: () => renderPot() });
 initRacing({
   app, send, esc, sound, toast, nameOf,

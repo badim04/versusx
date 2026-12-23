@@ -74,7 +74,10 @@ function noise(bus, { at = now(), peak = 0.2, a = 0.002, d = 0.08, type = 'bandp
 }
 
 // ---------- game sounds ----------
-export function sfx(kind) {
+// k: how strong, or how far up the scale (each step of a streak rings a note higher)
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+const up = (base, k = 0) => base * 2 ** (SCALE[Math.max(0, Math.min(SCALE.length - 1, Math.round(k)))] / 12);
+export function sfx(kind, k) {
   if (!ac || !prefs.sfx) return;
   const t = now(), B = sfxBus;
   switch (kind) {
@@ -112,6 +115,78 @@ export function sfx(kind) {
       break;
     case 'tick':
       tone(B, { f: 1400, type: 'square', peak: 0.05, d: 0.03 });
+      break;
+    case 'pick': // lifted off the table
+      tone(B, { f: 420, peak: 0.13, d: 0.07, slide: 640 });
+      break;
+    case 'place': // a block or a ship set down: solid, a touch of wood
+      tone(B, { f: 210, peak: 0.36, d: 0.1, slide: 110 });
+      tone(B, { f: 640, type: 'triangle', peak: 0.09, d: 0.05 });
+      noise(B, { peak: 0.1, d: 0.025, f: 2600, q: 1.5 });
+      break;
+    case 'nope':
+      tone(B, { f: 190, type: 'triangle', peak: 0.16, d: 0.09, slide: 150 }); tone(B, { f: 170, type: 'triangle', peak: 0.14, d: 0.1, slide: 130, at: t + 0.09 });
+      break;
+    case 'clear': // a line bursts: a little run of bells, higher with every step of the streak
+      noise(B, { peak: 0.14, d: 0.3, f: 1800, sweep: 7000, q: 0.8 });
+      [0, 1, 2, 3].forEach((i) => tone(B, { f: up(523, (k || 0) + i), type: 'triangle', peak: 0.17, d: i === 3 ? 0.42 : 0.14, at: t + i * 0.055, wet: true }));
+      tone(B, { f: 130, peak: 0.3, d: 0.18, slide: 65 });
+      break;
+    case 'pop':
+      tone(B, { f: up(440, k), peak: 0.24, a: 0.002, d: 0.07, slide: up(440, k) * 1.9 });
+      noise(B, { peak: 0.05, d: 0.02, type: 'highpass', f: 5000 });
+      break;
+    case 'plop':
+      tone(B, { f: 620 + Math.random() * 160, peak: 0.16, d: 0.1, slide: 240 });
+      break;
+    case 'land':
+      tone(B, { f: 300, peak: 0.16, d: 0.06, slide: 200 });
+      break;
+    case 'launch':
+      noise(B, { peak: 0.13, d: 0.13, f: 900, sweep: 2600, q: 0.9 });
+      tone(B, { f: 240, peak: 0.14, d: 0.1, slide: 480 });
+      break;
+    case 'ready':
+      tone(B, { f: 330, type: 'triangle', peak: 0.13, d: 0.12 }); tone(B, { f: 440, type: 'triangle', peak: 0.13, d: 0.2, at: t + 0.32 });
+      break;
+    case 'bump': { // two padded bodies meet: k = how hard
+      const p = Math.min(1, k ?? 0.5);
+      tone(B, { f: 150 + 60 * p, peak: 0.16 + 0.4 * p, d: 0.1 + 0.08 * p, slide: 60 });
+      noise(B, { peak: 0.05 + 0.2 * p, d: 0.05, f: 900, q: 0.8 });
+      if (p > 0.5) tone(B, { f: 760, type: 'triangle', peak: 0.07 * p, d: 0.09, slide: 420 });
+      break;
+    }
+    case 'crack': // ice or a full board gives way
+      for (let i = 0; i < 7; i++) noise(B, { at: t + i * 0.045 * (0.6 + Math.random()), peak: 0.3 * (1 - i / 9), d: 0.05, type: 'highpass', f: 1400 + Math.random() * 2400 });
+      tone(B, { f: 95, peak: 0.45, d: 0.45, slide: 38 });
+      break;
+    case 'splash':
+      noise(B, { peak: 0.26, a: 0.01, d: 0.45, f: 1500, sweep: 380, q: 0.6, wet: true });
+      noise(B, { peak: 0.1, a: 0.02, d: 0.5, type: 'highpass', f: 4200, at: t + 0.05 });
+      tone(B, { f: 230, peak: 0.16, d: 0.18, slide: 70 });
+      break;
+    case 'shell': // fired far off, whistling in
+      noise(B, { peak: 0.2, d: 0.14, type: 'lowpass', f: 500 });
+      tone(B, { f: 1500, peak: 0.055, a: 0.12, d: 0.58, slide: 520 });
+      break;
+    case 'boom': case 'sunk': {
+      const big = kind === 'sunk';
+      noise(B, { peak: 0.5, d: big ? 0.9 : 0.45, type: 'lowpass', f: 1400, sweep: 90, wet: true });
+      tone(B, { f: 120, peak: 0.6, d: big ? 0.7 : 0.35, slide: 32 });
+      if (big) { noise(B, { peak: 0.32, d: 0.8, type: 'lowpass', f: 900, sweep: 70, at: t + 0.22, wet: true }); [330, 247, 196].forEach((f, i) => tone(B, { f, type: 'sawtooth', peak: 0.04, d: 0.35, at: t + 0.45 + i * 0.2, wet: true })); }
+      break;
+    }
+    case 'tickSoft':
+      tone(B, { f: 980, type: 'triangle', peak: 0.06, d: 0.03 });
+      break;
+    case 'rival': // the other player just scored big, off to the side
+      tone(B, { f: 370, type: 'triangle', peak: 0.07, d: 0.12 }); tone(B, { f: 311, type: 'triangle', peak: 0.07, d: 0.2, at: t + 0.1 });
+      break;
+    case 'count':
+      tone(B, { f: 440, type: 'triangle', peak: 0.2, d: 0.16, wet: true });
+      break;
+    case 'go':
+      [880, 1109, 1319].forEach((f) => tone(B, { f, type: 'triangle', peak: 0.13, d: 0.5, wet: true }));
       break;
     case 'alert':
       tone(B, { f: 660, type: 'triangle', peak: 0.18, d: 0.15 });

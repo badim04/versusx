@@ -186,7 +186,7 @@ function tankArt(x, y, col, ang) {
 const NAMES = {
   draft: 'DRAUGHTS', connect4: '4 IN A ROW', whot: 'WHOT!', jackpot: 'JACKPOT', blackjack: 'BLACKJACK',
   wordhunt: 'WORD HUNT', archery: 'ARCHERY', chess: 'CHESS', ludo: 'LUDO', pool: '8-BALL', tanks: 'TANKS',
-  hoops: 'BASKETBALL', racing: 'RACING', fight: 'FIGHTING', wordduel: 'WORD DUEL', picture: 'PICTURE GUESS', numduel: 'NUMBER DUEL', rps: 'ROCK PAPER SCISSORS',
+  hoops: 'BASKETBALL', racing: 'RACING', fight: 'FIGHTING', wordduel: 'WORD DUEL', picture: 'PICTURE GUESS', numduel: 'NUMBER DUEL', rps: 'ROCK PAPER SCISSORS', blocks: 'BLOCK DUEL', bubbles: 'BUBBLE SHOOTER', knockout: 'KNOCKOUT', sea: 'SEA BATTLE',
 };
 
 export function poster(id) {

@@ -2,6 +2,8 @@
 // spotlight in a dark blue studio, with a soft rim light and a little grain. covers.html renders them all once
 // and the server (dev only) saves them as /covers/<game>.jpg; the home page just shows the pictures.
 import { THREE, loadThree, canvasTexture, woodTexture } from '/versusx/three-kit.js';
+import { bear, TEAM } from '/versusx/knockout3d.js';
+import { buildShip } from '/versusx/sea3d.js';
 
 const W = 1200, H = 750;
 const LATHE = {
@@ -241,6 +243,42 @@ const SCENES = {
     });
     s.userData.floor = '#22264a';
     return { cam: [[0, 1.2, 4.6], [0, 0.8, 0]] };
+  },
+  blocks(s) {
+    const geo = roundedBox(0.44, 0.08), put = (cells, col, x, y, z, ry = 0, rz = 0) => { const g = new THREE.Group(), m = phys({ color: col, roughness: 0.18, clearcoat: 1 }); for (const [a, b] of cells) g.add(mesh(geo, m, { p: { x: a * 0.45, y: b * 0.45, z: 0 } })); g.position.set(x, y, z); g.rotation.set(0, ry, rz); s.add(g); };
+    put([[0, 0], [1, 0], [2, 0], [0, 1]], '#4f7dff', -1.35, 0.23, 0, 0.12); put([[0, 0], [1, 0], [0, 1], [1, 1]], '#ffd02e', 0.15, 0.23, 0.05, -0.05);
+    put([[0, 0], [0, 1], [0, 2]], '#ff4d5e', 1.2, 0.23, -0.05, -0.2); put([[0, 0], [1, 0], [2, 0], [1, 1]], '#b45cff', -0.85, 0.7, 0, 0.1);
+    put([[0, 0], [1, 0], [1, 1]], '#34d16b', 0.18, 1.14, 0.02, 0.1, 0);
+    s.userData.floor = '#241d5c'; s.userData.key = '#fff2e2';
+    return { cam: [[0.7, 1.9, 4.5], [0.05, 0.85, 0]] };
+  },
+  bubbles(s) {
+    const cols = ['#ff3f5f', '#ffc21f', '#2fcf6a', '#2f9bff', '#b04bff'], geo = new THREE.SphereGeometry(0.34, 48, 32);
+    const ball = (x, y, z, c, k = 1) => s.add(mesh(geo, phys({ color: cols[c], roughness: 0.08, clearcoat: 1, emissive: cols[c], emissiveIntensity: 0.12 }), { p: { x, y, z }, s: k }));
+    [[-1.4, 1.9, 0], [-0.72, 1.9, 0], [-0.04, 1.9, 1], [0.64, 1.9, 3], [1.32, 1.9, 3], [-1.06, 1.31, 4], [-0.38, 1.31, 1], [0.3, 1.31, 1], [0.98, 1.31, 2], [-0.72, 0.72, 4], [1.32, 0.72, 2]].forEach(([x, y, c]) => ball(x, y, 0, c));
+    ball(0.12, 0.42, 0.85, 1, 1.15); for (let i = 0; i < 4; i++) ball(0.08 - i * 0.02, 0.8 + i * 0.13, 0.65 - i * 0.17, 1, 0.13);
+    s.userData.floor = '#0f4a72';
+    return { cam: [[0.1, 1.4, 5.0], [0, 1.15, 0]] };
+  },
+  knockout(s) {
+    const ice = phys({ color: '#eef9ff', roughness: 0.25 }); s.add(mesh(new THREE.CylinderGeometry(2.1, 2.0, 0.24, 80), ice, { p: { y: 0.12 } }));
+    const put = (c, x, z, ry, k, lean = 0) => { const b = bear(c); b.position.set(x, 0.24, z); b.rotation.set(0, ry, lean); b.scale.setScalar(k); s.add(b); };
+    put(TEAM.me, -0.62, 0.35, 0.75, 0.62, -0.1); put(TEAM.them, 0.6, 0.2, -0.75, 0.62, -0.16); put(TEAM.them, 1.15, -0.95, -0.5, 0.5); put(TEAM.me, -1.2, -0.85, 0.5, 0.5);
+    for (let i = 0; i < 16; i++) { const a = i * 0.39, r = 0.28 + (i % 4) * 0.09; s.add(mesh(new THREE.SphereGeometry(0.02 + (i % 3) * 0.014, 10, 8), ice, { p: { x: Math.cos(a) * r, y: 0.85 + Math.sin(a) * r, z: 0.5 } })); }
+    s.userData.floor = '#1d7fae'; s.userData.key = '#fff4e4';
+    return { cam: [[0.1, 1.9, 3.9], [0, 0.6, 0]] };
+  },
+  sea(s) {
+    const sea = phys({ color: '#1fa0c4', roughness: 0.12 }), geo = new THREE.PlaneGeometry(7, 5, 120, 90), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 3.1 + p.getY(i) * 1.7) * 0.035 + Math.sin(p.getX(i) * 1.7 - p.getY(i) * 4) * 0.03);
+    geo.computeVertexNormals(); s.add(mesh(geo, sea, { p: { y: 0.05 }, r: [-Math.PI / 2, 0, 0] }));
+    const a = buildShip(4, true); a.position.set(-0.35, 0.1, 0.35); a.rotation.y = 0.5; a.scale.setScalar(0.72); s.add(a);
+    const b = buildShip(3, false); b.position.set(0.95, 0.06, -0.95); b.rotation.set(0.12, 0.35, -0.08); b.scale.setScalar(0.66); s.add(b);
+    const hot = (x, y, z, r, c) => s.add(new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), new THREE.MeshBasicMaterial({ color: c })).translateX(x).translateY(y).translateZ(z));
+    [[0.95, 0.5, -0.9, 0.17, '#ffd34d'], [1.1, 0.68, -0.95, 0.15, '#ff8a1f'], [0.82, 0.7, -0.95, 0.12, '#ff5a1c'], [1.0, 0.88, -1.0, 0.11, '#ff4a12']].forEach((q) => hot(...q));
+    for (let i = 0; i < 6; i++) s.add(mesh(new THREE.SphereGeometry(0.13 + i * 0.025, 16, 12), new THREE.MeshStandardMaterial({ color: '#4a5058', roughness: 1 }), { p: { x: 1.02 + i * 0.09, y: 1.02 + i * 0.17, z: -1.05 } }));
+    s.userData.floor = '#0f5b8f'; s.userData.key = '#ffe2b8';
+    return { cam: [[-0.5, 2.3, 4.4], [0.1, 0.5, -0.2]] };
   },
   racing(s) {
     const body = phys({ color: '#1b2a4a', metalness: 0.6, roughness: 0.25, clearcoat: 1 }), glow = new THREE.MeshBasicMaterial({ color: '#4ab3ff' });
