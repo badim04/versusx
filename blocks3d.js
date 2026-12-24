@@ -13,7 +13,7 @@ const TRAY_Y = -6.25, SLOT_X = [-2.95, 0, 2.95], SMALL = 0.52;
 export async function createBlocks3d(host, { onDrop, onPick, sound }) {
   const st = await createStage(host, { fov: 26 });
   if (!st) return null;
-  const { scene, camera, renderer } = st;
+  const { scene, camera } = st;
   scene.background = gradient(['#2b1d63', '#1b2a6e', '#0d1438']);
   scene.environmentIntensity = 0.75;
   scene.add(new THREE.HemisphereLight('#ffffff', '#3a2a80', 1.1));
@@ -66,7 +66,7 @@ export async function createBlocks3d(host, { onDrop, onPick, sound }) {
   const setBoard = (b) => { cells = b.map((v, i) => (cells[i].color === v ? cells[i] : { color: v, pop: v ? 0 : 9 })); };
 
   // ---------- picking up and dropping ----------
-  const at = pointer(st, new THREE.Vector3(0, 0, 1), 0), cv = renderer.domElement;
+  const at = pointer(st, new THREE.Vector3(0, 0, 1), 0), cv = st.el;
   let drag = null;
   // where the piece would land: its top-left square, allowing for a near miss
   function snap(s) {

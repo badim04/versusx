@@ -3,7 +3,7 @@ import { EMOTES, TIME_CONTROLS } from '/versusx/shared/emotes.js';
 import * as c4 from '/versusx/games/connect4/rules.js';
 import { HOWTO } from '/versusx/howto.js';
 import { icon, poster, heroArt } from '/versusx/art.js';
-import { initNewGames, NEW_RENDER, newFeed } from '/versusx/newgames.js';
+import { initNewGames, NEW_RENDER, newFeed, chessFlat } from '/versusx/newgames.js';
 import { initArcade, ARCADE_RENDER, ARCADE, TIMED, arcadeFeed, arcadeDetail, arcadeRows, arcadeSettle } from '/versusx/arcade.js';
 import { initDuels, DUEL_RENDER, DUELS, duelFeed } from '/versusx/duels.js';
 import { initRacing, renderRacing, racingSnap, racingFeed, racingDetail, preloadRacing } from '/versusx/racing.js';
@@ -245,7 +245,7 @@ const REASONS = {
   checkup: 'Check up! Last card played', 'market-finished': 'Market finished: lowest card count wins',
   jackpot: 'Jackpot!', 'most-points': 'Time up: most points wins',
   found: 'Found the number', 'both-found': 'Both found it in the same number of turns', turns: 'Turn limit reached',
-  four: 'Four in a row', full: 'The board is full', resign: 'Resigned',
+  four: 'Four in a row', full: 'The board is full',
   checkmate: 'Checkmate', stalemate: 'Stalemate: no legal move', 'fifty-move': '50 moves without a capture or pawn move',
   insufficient: 'Not enough pieces left to checkmate', 'all-home': 'All tokens home', eight: 'Potted the 8 ball',
   'early-eight': 'The 8 went in too early', 'scratch-on-eight': 'Scratched on the 8', 'wrong-pocket': 'The 8 went in the wrong pocket', 'foul-on-eight': 'Foul while potting the 8', knockout: 'Knocked out', health: 'Most health left',
@@ -996,8 +996,21 @@ function confirmBet({ units, game, tc, kind }, onYes) {
 }
 
 // the chosen practice level stays lit until Start
+// how fast the computer answers, in games where you take turns (kept on this device; can be changed mid-game)
+const SPEEDS = { slow: ['🐢', 'Slow'], normal: ['🙂', 'Normal'], fast: ['⚡', 'Fast'] };
+const NO_SPEED = new Set(['wordhunt', 'hoops', 'picture', 'blocks', 'bubbles', 'knockout', 'racing']); // both play at once: the level sets the pace
+const botSpeed = () => { try { const s = localStorage.getItem('vx.botSpeed'); return SPEEDS[s] ? s : 'normal'; } catch { return 'normal'; } };
+function setBotSpeed(s) {
+  try { localStorage.setItem('vx.botSpeed', s); } catch {}
+  markLevel();
+  const g = app.game;
+  if (g?.practice && !g.ended) { g.speed = s; send({ type: 'botSpeed', matchId: g.id, speed: s }); toast(`Computer: ${SPEEDS[s][1].toLowerCase()}`); showSocialButtons(g); }
+}
+
 function markLevel() {
   app.botLevel ||= 'easy';
+  $('#botSpeed').classList.toggle('hidden', NO_SPEED.has(app.menuGame));
+  for (const b of document.querySelectorAll('[data-botspeed]')) b.classList.toggle('on', b.dataset.botspeed === botSpeed());
   for (const b of document.querySelectorAll('[data-bot]')) b.classList.toggle('on', b.dataset.bot === app.botLevel);
   const label = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }[app.botLevel];
   $('#practiceStart').textContent = `Start practice · ${label}`;
@@ -1052,7 +1065,7 @@ function openMenu(game) {
   app.slidePaused = false;
   if (app.menuGame !== game) { app.mode = 'ranked'; app.info = 'how'; }
   if (app.menuGame !== game) {
-    app.menuGame = game;
+    app.menuGame = game; warmGame(game);
     app.lobby = [];
     $('#challengeBox').classList.add('hidden');
     $('#challengeBtn').textContent = 'Create link';
@@ -1143,7 +1156,7 @@ function onMatch(msg) {
   $('#challengeBtn').textContent = 'Create link';
   const fresh = app.game?.id !== msg.id;
   app.game = {
-    mode: 'online', game: msg.game, id: msg.id, you: msg.you, sides: msg.sides, players: msg.players, rated: msg.rated, tc: msg.tc, stake: msg.stake, practice: !!msg.practice, tourney: msg.tourney || null,
+    mode: 'online', game: msg.game, id: msg.id, you: msg.you, sides: msg.sides, players: msg.players, rated: msg.rated, tc: msg.tc, stake: msg.stake, practice: !!msg.practice, speed: msg.speed || 'normal', tourney: msg.tourney || null,
     state: msg.state, clock: msg.clock, clockAt: performance.now(), online: msg.online,
     ended: false, sel: null, via: [], pending: null,
   };
@@ -1186,19 +1199,30 @@ let wait3dTimer = null;
 function open3d(game) {
   clearInterval(wait3dTimer);
   const [tableSel, hostSel] = TABLE_3D[game] || [];
-  if (!tableSel || !HAS_GL) return;
+  if (!tableSel || !HAS_GL || (game === 'chess' && chessFlat())) return;
   const table = $(tableSel), host = $(hostSel), t0 = Date.now();
-  if (host.querySelector('canvas')) return table.classList.add('is3d');
+  if (host.querySelector('.stage3d.ready')) return table.classList.add('is3d');
   table.classList.add('is3d', 'wait3d');
   wait3dTimer = setInterval(() => {
-    if (host.querySelector('canvas')) { table.classList.remove('wait3d'); clearInterval(wait3dTimer); }
+    if (host.querySelector('.stage3d.ready')) { table.classList.remove('wait3d'); clearInterval(wait3dTimer); }
     else if (Date.now() - t0 > 20_000) { table.classList.remove('wait3d', 'is3d'); clearInterval(wait3dTimer); } // 3D never came: flat it is
   }, 150);
 }
 // fetch the 3D code early (while the player is still on the home or games page) so tables open at once
-const warm3d = () => ['/versusx/three-kit.js', '/versusx/board3d.js', '/versusx/cards3d.js', '/versusx/whot3d.js', '/versusx/c4-3d.js', '/versusx/archery3d.js', '/versusx/pool3d.js', '/versusx/hoops3d.js', '/versusx/tanks3d.js', '/versusx/ludo-3d.js', '/versusx/duel3d.js', '/versusx/blocks3d.js', '/versusx/bubbles3d.js', '/versusx/knockout3d.js', '/versusx/sea3d.js']
-  .forEach((p, i) => setTimeout(() => import(p).catch(() => {}), i * 300));
-if (HAS_GL) setTimeout(() => (window.requestIdleCallback || ((f) => f()))(warm3d), 2000);
+const LOAD_3D = {
+  chess: () => import('/versusx/board3d.js'), whot: () => import('/versusx/whot3d.js'), blackjack: () => import('/versusx/cards3d.js'), connect4: () => import('/versusx/c4-3d.js'), ludo: () => import('/versusx/ludo-3d.js'),
+  pool: () => import('/versusx/pool3d.js'), hoops: () => import('/versusx/hoops3d.js'), archery: () => import('/versusx/archery3d.js'), tanks: () => import('/versusx/tanks3d.js'), rps: () => import('/versusx/duel3d.js'),
+  blocks: () => import('/versusx/blocks3d.js'), bubbles: () => import('/versusx/bubbles3d.js'), knockout: () => import('/versusx/knockout3d.js'), sea: () => import('/versusx/sea3d.js'),
+};
+const SAME_3D = { draft: 'chess', jackpot: 'blackjack', numduel: 'rps', wordduel: 'rps', picture: 'rps' };
+const kit3d = () => import('/versusx/three-kit.js').then((m) => m.warmEngine()); // the drawing engine itself: by far the biggest file
+const warmGame = (id) => { if (!HAS_GL) return; kit3d().catch(() => {}); LOAD_3D[SAME_3D[id] || id]?.().catch(() => {}); }; // the moment you open a game's page
+const warm3d = async () => {
+  await kit3d().catch(() => {});
+  if (navigator.connection?.saveData) return; // the player asked to save data: only what they open
+  for (const f of Object.values(LOAD_3D)) { await f().catch(() => {}); await new Promise((r) => setTimeout(r, 150)); }
+};
+if (HAS_GL) setTimeout(() => (window.requestIdleCallback || ((f) => f()))(warm3d), 1200);
 
 function setLayout(game) {
   $('.boardWrap').classList.toggle('hidden', game !== 'draft');
@@ -1280,6 +1304,18 @@ function ludoHold(st) {
   if (e.action === 'move') return (e.from === -1 ? 2 : e.to - e.from + 1) * 260 + (e.captured?.length ? 1500 : 350);
   return 900;
 }
+// Every play gets its moment: the next one is shown only after this one has been seen (cards landed, piece arrived).
+function holdFor(g, prev, st) {
+  if (g.game === 'ludo') return ludoHold(st);
+  if (st.ply != null && st.ply === prev.ply) return 0;
+  const mine = prev.turn === g.you;
+  if (g.game === 'whot') {
+    const e = st.log.at(-1), took = e && e.action !== 'play' ? e.count || 1 : 0;
+    return mine ? 500 : 950 + Math.min(took, 6) * 120;
+  }
+  if (g.game === 'chess' || g.game === 'connect4' || g.game === 'draft') return mine ? 0 : 420;
+  return 0;
+}
 function ludoQueue(msg) {
   const g = app.game;
   const q = (g.lq ||= { list: [], busy: false, end: null });
@@ -1287,16 +1323,19 @@ function ludoQueue(msg) {
   if (q.busy) return;
   const next = q.list.shift();
   if (!next) { if (q.end) { const m = q.end; q.end = null; onEnd(m); } return; }
-  q.busy = true;
+  const was = g.state;
   showUpdate(next);
-  const hold = ludoHold(next.state) / (q.list.length > 3 ? 2 : 1); // running behind: catch up
+  const hold = holdFor(g, was, next.state) / (q.list.length > 3 ? 2 : 1); // running behind: catch up
+  if (!hold) return ludoQueue();
+  q.busy = true;
   setTimeout(() => { if (app.game !== g) return; q.busy = false; ludoQueue(); }, hold);
 }
 
 function onUpdate(msg) {
   const g = app.game;
   if (!g || g.id !== msg.id) return;
-  if (g.game === 'ludo') return ludoQueue(msg);
+  msg.at = performance.now(); // clocks count from when the news came in, not from when it's shown
+  if (['ludo', 'whot', 'chess', 'connect4', 'draft'].includes(g.game)) return ludoQueue(msg);
   showUpdate(msg);
 }
 function showUpdate(msg) {
@@ -1316,7 +1355,7 @@ function showUpdate(msg) {
     g.pending = null;
     g.state = msg.state;
     g.clock = msg.clock;
-    g.clockAt = performance.now();
+    g.clockAt = msg.at || performance.now();
     return render();
   }
   const prev = g.state.board;
@@ -1325,7 +1364,7 @@ function showUpdate(msg) {
   g.state = msg.state;
   if (msg.state.lastMove && msg.state.ply > g.moveList.length) g.moveList.push(msg.state.lastMove);
   g.clock = msg.clock;
-  g.clockAt = performance.now();
+  g.clockAt = msg.at || performance.now();
   if (mine) render();
   else afterMove(prev, msg.state.lastMove);
 }
@@ -1632,6 +1671,7 @@ function bjOthers(g, handsOf, opts) {
 
 // The 3D table: your hands lie in front of you, everyone else's across the felt. Each card keeps its key
 // for the whole round, so a hidden card flips over at the reveal and a new round deals fresh cards.
+const coarseSmall = () => innerWidth < 1024;
 const tallPhone = () => innerWidth < 600 && innerHeight > innerWidth;
 function bj3d(g, handsOf, { reveal = false, active = -1 } = {}) {
   const st = g.state, round = reveal ? st.lastRound?.round ?? st.round : st.round, groups = [];
@@ -1778,6 +1818,7 @@ function renderWhot() {
   whotCallouts(g, st);
   renderBars();
   const myGo = st.turn === g.you && !g.ended && !g.pending;
+  if (app.modal === 'shape' && !myGo) closeModal(); // time ran out while choosing
   const opps = opponents(g);
   $('#wOpp').innerHTML = opps.map((s) => {
     const n = st.counts[s];
@@ -1810,7 +1851,8 @@ function renderWhot() {
   $('#resignBtn').disabled = g.ended || (g.sides || []).length > 2;
   // the 3D table shows the same thing
   whot3d({
-    you: g.you, hand: st.hand, playable: [...playable], myGo, top: st.top, market: st.market, request: st.request, last: lastPlay ? { side: lastPlay.side, card: lastPlay.card } : null,
+    you: g.you, hand: st.hand, playable: [...playable], myGo, top: st.top, market: st.market, request: st.request, waiting: !!g.pending,
+    pile: 54 - st.market - Object.values(st.counts).reduce((a, b) => a + b, 0), last: lastPlay ? { side: lastPlay.side, card: lastPlay.card } : null,
     opps: opps.map((s) => ({ side: s, name: nameOf(g, s), count: st.counts[s], turn: st.turn === s && !g.ended })),
   });
   showSocialButtons(g);
@@ -1860,6 +1902,7 @@ function whotMove(move) {
   const g = app.game;
   if (!g || g.game !== 'whot' || g.ended || g.pending || g.state.turn !== g.you) return;
   g.pending = move;
+  if (move.action === 'play' && g.state.playable.includes(move.card)) { sound('card'); w3.view?.play(move.card); }
   send({ type: 'move', matchId: g.id, move });
   // never leave the hand frozen: if no answer comes, let the player try again
   setTimeout(() => { if (app.game === g && g.pending === move) { g.pending = null; render(); } }, 4000);
@@ -1870,9 +1913,9 @@ function whotPlay(card) {
   const g = app.game;
   if (!g || g.ended || g.pending || g.state.turn !== g.you) return toast(g?.pending ? 'One moment…' : 'Wait for your turn');
   if (g.state.hand?.length === 1) return toast("You can't finish on Whot 20: your last card must be a plain card");
-  openModal('shape', `<h2>Ask for a shape</h2>
-    <div class="shapePick">${Object.keys(SHAPE_SVG).map((sh) => `<button data-shape="${sh}" aria-label="${SHAPE_NAME[sh]}">${svgShape(sh)}</button>`).join('')}</div>
-    <button class="btn ghost" data-act="close">Cancel</button>`);
+  openModal('shape', `<h2>Whot! What do you need?</h2><p class="muted">The next player must play the shape you pick.</p>
+    <div class="shapePick">${Object.keys(SHAPE_SVG).map((sh) => `<button data-shape="${sh}" aria-label="${SHAPE_NAME[sh]}">${svgShape(sh)}<b>${SHAPE_NAME[sh]}</b></button>`).join('')}</div>
+    <button class="btn ghost" data-act="close">Play another card</button>`, 'must');
 }
 
 // ---------- jackpot table ----------
@@ -1934,7 +1977,7 @@ function jackpot3d(g, st, { canPass, match }) {
   for (const c of st.hand) if (!place.includes(c)) { const k = place.findIndex((x, i) => !x && i < SLOTS); k >= 0 ? (place[k] = c) : place.push(c); }
   g.jpSlots = place;
   const groups = [{
-    id: 'me', pose: 'hand', x: 0, z: narrow ? 3.9 : 3.5, spread: narrow ? 1.2 : 0.85, scale: narrow ? 1.28 : 1, slots: Math.max(SLOTS, place.length),
+    id: 'me', pose: 'hand', x: 0, z: narrow ? 3.9 : 3.5, spread: narrow || coarseSmall() ? 1.2 : 0.85, scale: narrow || coarseSmall() ? 1.28 : 1, slots: Math.max(SLOTS, place.length),
     cards: st.hand.map((c) => ({ key: c, card: c, slot: place.indexOf(c), can: canPass, quiet: true, hi: match.has(c), from: fresh ? 'pile' : prevOf(g.you) })),
   }];
   const gone = {};
@@ -2164,7 +2207,7 @@ function openModal(name, html, cls = '') {
     if (app.screen !== 'page') show('page');
     return;
   }
-  app.modal = name;
+  app.modal = name; app.modalAt = performance.now();
   $('#sheet').className = `sheet ${cls}`;
   $('#sheet').innerHTML = html;
   $('#modal').classList.remove('hidden');
@@ -2809,7 +2852,7 @@ function renderAuth() {
       callback: (r) => send({ type: 'google', credential: r.credential, link: !!app.linking }),
     });
     const el = $('#gsiBtn');
-    if (el) google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', shape: 'pill', text: reg ? 'signup_with' : 'continue_with', width: Math.min(320, el.clientWidth || 300) });
+    if (el) google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', shape: 'pill', text: reg ? 'signup_with' : 'continue_with', width: Math.max(200, Math.min(320, el.clientWidth || 280, innerWidth - 90)) });
   });
 }
 
@@ -3589,7 +3632,11 @@ function setupSocial(g) {
 
 function showSocialButtons(g) {
   const online = g.mode === 'online';
-  $('#chatBtn').classList.toggle('hidden', !online);
+  $('#chatBtn').classList.toggle('hidden', !online || g.practice); // nobody to chat with
+  const sp = SPEEDS[g.speed || 'normal'];
+  $('#speedBtn').classList.toggle('hidden', !g.practice || g.ended || NO_SPEED.has(g.game));
+  $('#speedBtn').dataset.icon = sp[0];
+  $('#speedBtn').textContent = `${sp[0]} ${sp[1]}`;
   const noVoice = !online || g.practice || !('RTCPeerConnection' in window) || !navigator.mediaDevices;
   $('#micBtn').classList.toggle('hidden', noVoice);
   $('#speakerBtn').classList.toggle('hidden', noVoice);
@@ -3912,11 +3959,13 @@ document.addEventListener('click', async (e) => {
     return renderMenu();
   }
   if (t.dataset.bot) { app.botLevel = t.dataset.bot; return markLevel(); }
+  if (t.dataset.botspeed) return setBotSpeed(t.dataset.botspeed);
+  if (t.id === 'speedBtn') return setBotSpeed({ slow: 'normal', normal: 'fast', fast: 'slow' }[app.game?.speed || 'normal']);
   if (t.dataset.ludorule) return app.onLudoRule?.(t.dataset.ludorule === 'safe');
   if (t.id === 'practiceStart') {
     return askLudoRule(app.botTc, (tc) => {
       app.botTc = tc; t.disabled = true; setTimeout(() => { t.disabled = false; }, 1500);
-      send({ type: 'practice', game: app.menuGame, tc, level: app.botLevel || 'easy' });
+      send({ type: 'practice', game: app.menuGame, tc, level: app.botLevel || 'easy', speed: botSpeed() });
     });
   }
   if (t.dataset.follow) return send({ type: 'follow', userId: Number(t.dataset.follow) });
@@ -4203,7 +4252,9 @@ $('#cells').addEventListener('click', (e) => {
   const cell = e.target.closest('.cell');
   if (cell) onCellTap(Number(cell.dataset.idx));
 });
-$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
+// a pop-up never answers itself: whatever touch opened it can't also press one of its buttons
+$('#modal').addEventListener('click', (e) => { if (e.isTrusted && performance.now() - (app.modalAt || 0) < 320) { e.stopPropagation(); e.preventDefault(); } }, true);
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !$('#sheet').classList.contains('must')) closeModal(); });
 $('#modal').addEventListener('submit', (e) => {
   e.preventDefault();
   if (e.target.id === 'authForm') {
@@ -4295,4 +4346,4 @@ connect();
 $('#rpSlider').addEventListener('input', (e) => { replayStop(); replayGo(Number(e.target.value)); });
 
 // local testing only: lets an automated test read the game and send moves through this page
-if (['localhost', '127.0.0.1'].includes(location.hostname)) window.__vx = { app, send, views3d };
+if (['localhost', '127.0.0.1'].includes(location.hostname)) window.__vx = { app, send, views3d, w3, d3 };

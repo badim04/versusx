@@ -11,9 +11,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/versusx/style.css">
-  <link rel="stylesheet" href="/versusx/features.css">
-  <link rel="stylesheet" href="/versusx/play.css">
+  <link rel="stylesheet" href="/versusx/b/site-f5c4a362.css">
+  <link rel="modulepreload" href="/versusx/b/chunk-DNDGF4GR.js">
+  <link rel="modulepreload" href="/versusx/b/chunk-KMD47OJS.js">
+  <link rel="modulepreload" href="/versusx/b/chunk-EOUQRBJ7.js">
+  <link rel="modulepreload" href="/versusx/b/chunk-LRVTIYEG.js">
+  <link rel="modulepreload" href="/versusx/b/chunk-ISR7UWW7.js">
+  <link rel="modulepreload" href="/versusx/b/chunk-2LQZY6VK.js">
+  
 </head>
 <body>
   <div id="net" class="net hidden">Reconnecting…</div>
@@ -151,6 +156,14 @@
               <button class="lvl" data-bot="medium"><b>🤔</b>Medium</button>
               <button class="lvl" data-bot="hard"><b>😈</b>Hard</button>
             </div>
+            <div id="botSpeed">
+              <label class="fieldLabel">Computer's speed</label>
+              <div class="speedRow">
+                <button data-botspeed="slow">🐢 Slow</button>
+                <button data-botspeed="normal">🙂 Normal</button>
+                <button data-botspeed="fast">⚡ Fast</button>
+              </div>
+            </div>
             <button class="btn big" id="practiceStart">Start practice</button>
           </div>
         </div>
@@ -247,7 +260,7 @@
             <button class="btn ghost" data-bj="split">Split</button>
           </div>
         </div>
-        <div class="chess hidden" id="chessTable"><div class="board3d" id="chess3d"></div><div class="chessBoard" id="chessBoard"></div></div>
+        <div class="chess hidden" id="chessTable"><div class="board3d" id="chess3d"></div><div class="chessBoard" id="chessBoard"></div><button class="viewBtn" id="chessView" aria-label="Switch between 3D and 2D board">2D</button></div>
         <div class="ludo hidden" id="ludoTable">
           <div class="board3d" id="ludo3d"></div><svg id="ludoBoard" class="ludoBoard" viewBox="0 0 15 15" role="img" aria-label="Ludo board"></svg>
           <div class="ludoBar"><button class="dice" id="ludoDice" aria-label="Roll the die"></button><p id="ludoInfo"></p></div>
@@ -385,6 +398,7 @@
             <button class="btn ghost small" id="chatBtn" data-icon="💬" aria-label="Chat">💬 Chat <span class="badge hidden" id="chatBadge"></span></button>
             <button class="btn ghost small" id="micBtn" data-icon="🎤" aria-label="Microphone" aria-pressed="false">🎤 Mic off</button>
             <button class="btn ghost small" id="speakerBtn" data-icon="🔈" aria-label="Speaker" aria-pressed="false">🔈 Speaker off</button>
+            <button class="btn ghost small hidden" id="speedBtn" data-icon="🙂" aria-label="Computer's speed">Speed</button>
             <button class="btn ghost small gameSound" id="soundBtn2" data-icon="🎵" aria-label="Sound settings">🎵 Sound</button>
             <button class="btn small word hidden" id="resultBtn">Result</button>
             <button class="btn ghost small danger" id="resignBtn" data-icon="🏳️" aria-label="Leave the game">Resign</button>
@@ -434,6 +448,6 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="/versusx/config.js"></script>
-  <script type="module" src="/versusx/app.js"></script>
+  <script type="module" src="/versusx/b/app-QBKVPDFC.js"></script>
 </body>
 </html>

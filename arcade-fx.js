@@ -55,7 +55,7 @@ export function makeParts(scene, { max = 420, glow = false } = {}) {
       }
     },
     update(dt, stage) {
-      const cv = stage.renderer.domElement;
+      const cv = stage.el;
       mat.uniforms.scale.value = cv.height / (2 * Math.tan((stage.camera.fov * Math.PI) / 360));
       for (let i = 0; i < max; i++) {
         const p = P[i];
@@ -131,7 +131,7 @@ export function floatText(host, camera, at, text, cls = '') {
 export function pointer(stage, normal, off = 0) {
   const plane = new THREE.Plane(normal, off), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), out = new THREE.Vector3();
   return (e) => {
-    const r = stage.renderer.domElement.getBoundingClientRect();
+    const r = stage.el.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, stage.camera);
     return ray.ray.intersectPlane(plane, out) ? out.clone() : null;

@@ -28,7 +28,7 @@ function skin(k) {
 export async function createBubbles3d(host, { onShoot, onSwap, onPop, onLand }) {
   const st = await createStage(host, { fov: 26 });
   if (!st) return null;
-  const { scene, camera, renderer } = st;
+  const { scene, camera } = st;
   scene.background = gradient(['#062a4f', '#0c5a86', '#0e3a68', '#081c3c']);
   scene.add(new THREE.HemisphereLight('#ffffff', '#174a7a', 1.3));
   const sun = new THREE.DirectionalLight('#fffaf0', 2); sun.position.set(-4, 8, 12); scene.add(sun);
@@ -69,7 +69,7 @@ export async function createBubbles3d(host, { onShoot, onSwap, onPop, onLand }) 
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.49, 32), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.8, depthWrite: false })); ring.visible = false; scene.add(ring);
 
   let g = { odd: 0, rows: [] }, cur = 0, next = 0, T = 0, live = false, aim = null, shot = null, gone = [], fallers = [], bumps = [], slide = 0, load = 1, dangerK = 0, turn = 0, recoil = 0;
-  const at = pointer(st, new THREE.Vector3(0, 0, 1), 0), cv = renderer.domElement;
+  const at = pointer(st, new THREE.Vector3(0, 0, 1), 0), cv = st.el;
   const toDir = (e) => { const p = at(e); if (!p) return null; const dy = -(p.y - Y(SHOOTER.y)); return dy > 0.6 ? null : aimDir(p.x, Math.min(dy, -0.02)); };
   function setAim(d) { aim = d && { ...d, land: fly(g, d.dx, d.dy) }; }
   cv.addEventListener('pointerdown', (e) => {

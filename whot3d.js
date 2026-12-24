@@ -3,6 +3,7 @@
 // The Whot screen keeps all the rules: it tells this view what to show (set) and hears back taps.
 import { THREE, createStage, canvasTexture, glowTexture, ease, woodTexture, feltTexture, roomLights } from '/versusx/three-kit.js';
 
+const DECK = [...['circle', 'triangle'].flatMap((s) => [1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 14].map((n) => `${s}:${n}`)), ...['cross', 'square'].flatMap((s) => [1, 2, 3, 5, 7, 10, 11, 13, 14].map((n) => `${s}:${n}`)), ...[1, 2, 3, 4, 5, 7, 8].map((n) => `star:${n}`), 'whot:20'];
 const CW = 1, CH = 1.42, CT = 0.022; // card width, height, thickness
 const INK = '#8c1b2f'; // the classic deep red of Whot cards
 const SHAPES = {
@@ -27,9 +28,9 @@ const faces = new Map();
 function faceTexture(card) {
   if (faces.has(card)) return faces.get(card);
   const [shape, n] = card.split(':');
-  const t = canvasTexture(512, 728, (x, w, h) => {
-    x.scale(2, 2); w /= 2; h /= 2;
-    x.fillStyle = '#fffaf0'; x.fillRect(0, 0, w, h);
+  const t = canvasTexture(384, 546, (x, w, h) => {
+    x.scale(1.5, 1.5); w /= 1.5; h /= 1.5;
+    x.fillStyle = '#fffdf7'; x.fillRect(0, 0, w, h);
     x.fillStyle = INK; x.font = '900 56px Inter, system-ui, sans-serif'; x.textBaseline = 'top';
     x.fillText(n, 22, 20);
     x.save(); x.translate(w - 22, h - 20); x.rotate(Math.PI); x.fillText(n, 0, 0); x.restore();
@@ -108,7 +109,16 @@ function label(text, color = '#ffffff') {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, sizeAttenuation: false }));
   s.scale.set(0.24, 0.045, 1);
   s.renderOrder = 10;
+  s.userData.text = text + color;
   return s;
+}
+// new words on a label: only when they changed, and the old picture is thrown away (it used to pile up in memory every turn)
+function relabel(s, text, color = '#ffffff') {
+  if (s.userData.text === text + color) return;
+  s.userData.text = text + color;
+  const fresh = label(text, color);
+  s.material.map.dispose(); s.material.map = fresh.material.map; s.material.needsUpdate = true;
+  fresh.material.dispose();
 }
 
 export async function createWhot3d(host, { onPlay, onMarket, onBlocked } = {}) {
@@ -151,7 +161,7 @@ export async function createWhot3d(host, { onPlay, onMarket, onBlocked } = {}) {
   marketGlow.rotation.x = -Math.PI / 2; marketGlow.position.set(MARKET.x, 0.005, MARKET.z); marketGlow.visible = false;
   scene.add(marketGlow);
   function buildMarket(n) {
-    const layers = Math.min(n, 14);
+    const layers = Math.min(n, 10);
     if (layers === market.children.length) return;
     market.clear();
     for (let i = 0; i < layers; i++) {
@@ -177,10 +187,12 @@ export async function createWhot3d(host, { onPlay, onMarket, onBlocked } = {}) {
   }
 
   // seats: me at the bottom, others around the table
-  const seatAngles = (n) => (n === 1 ? [Math.PI] : n === 2 ? [Math.PI - 1.15, Math.PI + 1.15] : [Math.PI / 2, Math.PI, Math.PI * 1.5]);
+  const seatAngles = (n) => (n === 1 ? [Math.PI] : n === 2 ? [Math.PI + 1.15, Math.PI - 1.15] : [Math.PI * 1.5, Math.PI, Math.PI / 2]); // left to right, like the name bar
+  // on a narrow phone the side players sit further round the back, where the screen can show them
+  let tall = false, many = 1;
   const seats = new Map(); // side -> { angle, backs: [], label }
   let hand = []; // { card, obj }
-  let lastTop = null, youSide = null;
+  let lastTop = null, lastPile = 0, early = null;
 
   // how far apart the cards in my hand sit: as wide as the screen allows, never off its edges
   const HAND_AT = new THREE.Vector3(0, 0.85, 3.55);
@@ -201,8 +213,10 @@ export async function createWhot3d(host, { onPlay, onMarket, onBlocked } = {}) {
     return { pos, quat: Q(0, 0, 0, 'XYZ').multiply(Q(-0.62, 0, 0, 'XYZ')).multiply(Q(0, 0, roll, 'XYZ')) };
   }
   function seatSlot(angle, i, n) {
-    const R = 3.55, spread = Math.min(0.38, 3.2 / Math.max(n, 1)), off = i - (n - 1) / 2;
-    const center = new THREE.Vector3(Math.sin(angle) * R, 0.6, Math.cos(angle) * R);
+    const squeeze = tall && many > 1, side = Math.abs(Math.sin(angle)) > 0.01 ? Math.sign(Math.sin(angle)) : 0;
+    const R = 3.55, spread = squeeze ? Math.min(0.2, 1 / Math.max(n, 1)) : Math.min(0.38, 3.2 / Math.max(n, 1)), off = i - (n - 1) / 2;
+    const center = squeeze ? new THREE.Vector3(side * (many === 2 ? 1.45 : 2), 0.6, side ? (many === 2 ? -3.3 : -2.5) : -3.75) : new THREE.Vector3(Math.sin(angle) * R, 0.6, Math.cos(angle) * R);
+    if (squeeze) angle = Math.PI - side * 0.45;
     const tangent = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle));
     const pos = center.clone().addScaledVector(tangent, off * spread);
     pos.y -= Math.abs(off) * 0.01;
@@ -224,45 +238,55 @@ export async function createWhot3d(host, { onPlay, onMarket, onBlocked } = {}) {
 
   // show the table. s: { hand, playable, myGo, opps: [{ side, name, count, turn }], top, market, request, last: { side, card } }
   function set(s) {
-    youSide = s.you;
+    if (early && s.waiting) return; // my card is on its way and the server hasn't answered yet
+    st.dirty = 3;
+    // the card I put down before the server answered: if it was refused (or the line dropped) it comes back to my hand
+    if (early && s.pile !== lastPile) {
+      if (s.pile < lastPile && s.hand.filter((c) => c === early.card).length > hand.filter((h) => h.card === early.card).length) {
+        const k = pile.indexOf(early.obj); if (k >= 0) pile.splice(k, 1);
+        hand.splice(Math.min(early.i, hand.length), 0, early); lastPile = s.pile; lastTop = s.top;
+      }
+      early = null;
+    } else if (early) early = null;
+    const newTop = s.pile > lastPile || s.top !== lastTop;
+    lastPile = s.pile;
     // market
     if (s.market !== marketCount) {
       marketCount = s.market;
       buildMarket(s.market);
-      const fresh = label(`Market · ${s.market}`);
-      marketLabel.material.map = fresh.material.map; marketLabel.material.needsUpdate = true;
+      relabel(marketLabel, `Market · ${s.market}`);
     }
     marketGlow.visible = !!s.myGo;
     // seats for the other players
-    const angles = seatAngles(s.opps.length);
+    many = s.opps.length;
+    const angles = seatAngles(many);
     s.opps.forEach((o, idx) => {
       let seat = seats.get(o.side);
       if (!seat) { seat = { backs: [], label: label('') }; scene.add(seat.label); seats.set(o.side, seat); }
       seat.angle = angles[idx];
       const txt = `${o.name} · ${o.count} card${o.count === 1 ? '' : 's'}${o.count === 1 ? ' · last!' : ''}`;
-      if (seat.text !== txt || seat.turn !== o.turn) {
-        seat.text = txt; seat.turn = o.turn;
-        const fresh = label(txt, o.turn ? '#ffd23f' : '#ffffff');
-        seat.label.material.map = fresh.material.map; seat.label.material.needsUpdate = true;
-      }
+      relabel(seat.label, txt, o.turn ? '#ffd23f' : '#ffffff');
       const shown = Math.min(o.count, 12);
       // a card they just played comes from their hand
       while (seat.backs.length > shown) {
         const b = seat.backs.pop();
-        if (s.top !== lastTop && s.last?.side === o.side && !seat.played) { seat.played = b; } else scene.remove(b);
+        if (newTop && s.last?.side === o.side && !seat.played) { seat.played = b; } else scene.remove(b);
       }
+      const had = seat.backs.length;
       while (seat.backs.length < shown) {
         const b = makeCard(null);
         b.position.copy(MARKET).setY(0.3); b.quaternion.copy(FLAT_DOWN);
         scene.add(b);
         seat.backs.push(b);
       }
-      seat.backs.forEach((b, i) => { const sl = seatSlot(seat.angle, i, seat.backs.length); moveTo(b, sl.pos, sl.quat, { dur: 0.5, arc: 0.4, delay: i * 0.03 }); });
+      if (seat.laid !== `${shown}/${had}` || seat.at !== seat.angle) seat.backs.forEach((b, i) => { const sl = seatSlot(seat.angle, i, seat.backs.length), fresh = i >= had; moveTo(b, sl.pos, sl.quat, { dur: fresh ? 0.55 : 0.3, arc: fresh ? 0.6 : 0, delay: fresh ? (i - had) * 0.12 : 0 }); });
+      seat.laid = `${shown}/${shown}`; seat.at = seat.angle;
       const c = seatSlot(seat.angle, 0, 1).center;
       seat.label.position.set(c.x, 2.0, c.z);
+      seat.label.visible = !tall; // the bar above the table already says it
     });
     // the pile: a new top card flies in (from my hand, from their hand, or fresh at the start)
-    if (s.top !== lastTop) {
+    if (newTop) {
       let obj = null;
       const mine = s.last?.side === s.you;
       if (lastTop != null && mine) {
@@ -302,36 +326,49 @@ export async function createWhot3d(host, { onPlay, onMarket, onBlocked } = {}) {
     for (const h of pool) scene.remove(h.obj); // gone some other way
     hand = keep;
     const playable = new Set(s.myGo ? s.playable : []);
+    const drawn = hand.filter((h) => h.fresh).length;
+    let nth = 0;
     hand.forEach((h, i) => {
       const can = playable.has(h.card);
       const sl = handSlot(i, hand.length, can);
-      moveTo(h.obj, sl.pos, sl.quat, { dur: h.fresh ? 0.6 : 0.35, arc: h.fresh ? 1.2 : 0, delay: h.fresh ? i * 0.04 : 0 });
+      moveTo(h.obj, sl.pos, sl.quat, { dur: h.fresh ? 0.55 : 0.25, arc: h.fresh ? 1.2 : 0, delay: h.fresh ? nth++ * Math.min(0.14, 0.7 / drawn) : 0 });
       h.fresh = false;
       h.obj.userData.glow.visible = can;
       h.obj.userData.can = can;
-      h.obj.userData.front.material.color?.set(s.myGo && !can ? '#8a849a' : '#e6e0f2');
+      h.obj.userData.front.material.color?.set(s.myGo && !can ? '#a7a2ac' : '#ffffff');
     });
     // the shape asked for after a Whot 20
     requestLabel.visible = !!s.request;
     if (s.request) {
-      const fresh = label(`Wants: ${s.request[0].toUpperCase()}${s.request.slice(1)}`, '#ffd23f');
-      requestLabel.material.map = fresh.material.map; requestLabel.material.needsUpdate = true;
+      relabel(requestLabel, `Wants: ${s.request[0].toUpperCase()}${s.request.slice(1)}`, '#ffd23f');
     }
+  }
+
+  // my card leaves my hand the moment I play it; the server's answer only confirms it
+  function play(card) {
+    const i = hand.findLastIndex((h) => h.card === card);
+    if (i < 0) return;
+    early = { ...hand[i], i }; hand.splice(i, 1);
+    addToPile(early.obj, true); lastTop = card; lastPile++;
+    for (const h of hand) { h.obj.userData.glow.visible = false; h.obj.userData.can = false; }
+    marketGlow.visible = false; st.dirty = 3;
   }
 
   function fitCamera() {
     const aspect = camera.aspect || 1;
     camera.fov = 50;
     camera.updateProjectionMatrix();
-    // far enough back that the whole hand fits across, whatever the screen shape
-    const d = Math.max(8.4, 6.9 / Math.max(aspect, 0.55));
-    camera.position.set(0, d * 0.8, d * 0.74);
-    camera.lookAt(0, 0, 1.25);
+    // far enough back that the whole hand fits across, whatever the screen shape; a tall phone looks more from above
+    tall = aspect < 0.8;
+    for (const seat of seats.values()) seat.at = null; // the seats are laid out again for the new shape
+    const d = tall ? Math.max(7.9, 5.05 / Math.max(aspect, 0.5)) : Math.max(8.4, 6.9 / Math.max(aspect, 0.55));
+    camera.position.set(0, d * (tall ? 0.92 : 0.8), d * (tall ? 0.6 : 0.74) + (tall ? 0.6 : 0));
+    camera.lookAt(0, 0, tall ? 0.75 : 1.25);
   }
   st.onFit = fitCamera;
   fitCamera();
 
-  st.frame((dt, now) => {
+  st.frame((dt) => {
     for (let i = cards.length - 1; i >= 0; i--) {
       const a = cards[i];
       a.t += dt;
@@ -342,12 +379,7 @@ export async function createWhot3d(host, { onPlay, onMarket, onBlocked } = {}) {
       a.obj.quaternion.slerpQuaternions(a.q0, a.q1, e);
       if (k >= 1) cards.splice(i, 1);
     }
-    // playable cards breathe a little
-    for (const h of hand) {
-      const gl = h.obj.userData.glow;
-      if (gl.visible) gl.material.opacity = 0.75 + Math.sin(now * 5) * 0.25;
-    }
-    marketGlow.material.opacity = 0.6 + Math.sin(now * 4) * 0.3;
+    return cards.length > 0; // nobody moving: the picture stays and the phone rests
   });
 
   st.onTap((e) => {
@@ -365,7 +397,11 @@ export async function createWhot3d(host, { onPlay, onMarket, onBlocked } = {}) {
     for (const h of hand) scene.remove(h.obj);
     for (const p of pile) scene.remove(p);
     for (const seat of seats.values()) { seat.backs.forEach((b) => scene.remove(b)); scene.remove(seat.label); }
-    hand = []; pile.length = 0; seats.clear(); cards.length = 0; lastTop = null; marketCount = -1;
+    hand = []; pile.length = 0; seats.clear(); cards.length = 0; lastTop = null; marketCount = -1; lastPile = 0; early = null; st.dirty = 3;
   }
-  return { set, reset };
+  // draw the card faces ahead of time, a few at a time, so a new card never makes the game stutter
+  const todo = [...new Set(DECK)];
+  const ahead = () => { const c = todo.pop(); if (!c) return; faceTexture(c); setTimeout(ahead, 30); };
+  setTimeout(ahead, 600);
+  return { set, reset, play, stage: st, hand: () => hand.map((h) => { const v = h.obj.position.clone().project(camera), b = st.el.getBoundingClientRect(); return { card: h.card, can: !!h.obj.userData.can, x: b.left + (v.x * 0.5 + 0.5) * b.width, y: b.top + (0.5 - v.y * 0.5) * b.height }; }) };
 }

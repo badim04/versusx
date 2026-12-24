@@ -32,7 +32,7 @@ export function buildShip(len, mine) {
 export async function createSea3d(host, { onTarget, onMoved, sound }) {
   const st = await createStage(host, { fov: 30 });
   if (!st) return null;
-  const { scene, camera, renderer } = st;
+  const { scene, camera } = st;
   scene.background = gradient(['#ffb37a', '#ffd9a8', '#bfe4ee']); scene.fog = new THREE.Fog('#ffd2a6', 34, 80);
   scene.add(new THREE.HemisphereLight('#fff1dc', '#1b5d86', 1.15));
   const sun = new THREE.DirectionalLight('#ffe2b8', 2.4); sun.position.set(-8, 14, 5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03; sun.shadow.radius = 4;
@@ -107,7 +107,7 @@ export async function createSea3d(host, { onTarget, onMoved, sound }) {
   }
 
   // ---------- fingers ----------
-  const at = pointer(st, new THREE.Vector3(0, 1, 0), -0.15), cv = renderer.domElement;
+  const at = pointer(st, new THREE.Vector3(0, 1, 0), -0.15), cv = st.el;
   const cellAt = (b, p) => { const r = Math.round(p.z - zOf(b) + (n - 1) / 2), c = Math.round(p.x + (n - 1) / 2); return r >= 0 && c >= 0 && r < n && c < n ? { r, c } : null; };
   const list = () => [...boards.M.ships.values()].map((o) => o.s);
   cv.addEventListener('pointerdown', (e) => {
@@ -146,8 +146,9 @@ export async function createSea3d(host, { onTarget, onMoved, sound }) {
   let cam = { d: 20, a: 1, off: 0 };
   st.onFit = (w, h) => {
     const vf = Math.tan((camera.fov * Math.PI) / 360), a = w / h, tall = a < 0.85; cam.a = tall ? 1.08 : 0.92;
-    cam.d = Math.max((n / 2 + 0.55) / (vf * a) + (n / 2) * Math.cos(cam.a) * 0.9, ((n / 2) * Math.sin(cam.a) + 0.9) / vf + 2);
-    const spare = 2 * cam.d * vf - n * Math.sin(cam.a) - 1.5; cam.off = tall ? clamp(spare * 0.16, 0, 3) : 0.2; // the spare room goes below, for the map and the button
+    const res = tall ? 0 : Math.min(0.28, 84 / h); // on a low, wide screen the buttons cover the bottom: the board sits above them
+    cam.d = Math.max((n / 2 + 0.55) / (vf * a) + (n / 2) * Math.cos(cam.a) * 0.9, ((n / 2) * Math.sin(cam.a) + 0.9) / (vf * (1 - res)) + 2);
+    const spare = 2 * cam.d * vf - n * Math.sin(cam.a) - 1.5; cam.off = tall ? clamp(spare * 0.16, 0, 3) : 0.2 + (res * cam.d * vf) / Math.sin(cam.a); // the spare room goes below, for the map and the button
     scene.fog.near = cam.d + 12; scene.fog.far = cam.d + 62;
   };
   setN(10);

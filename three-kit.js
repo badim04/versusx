@@ -2,20 +2,19 @@
 // and natural room lighting (real-world materials: wood, felt, plastic, paper), and a few drawing helpers.
 // Racing has its own scene in racing3d.js.
 export let THREE = null;
-let EffectComposer, RenderPass, UnrealBloomPass, OutputPass;
+
+export const coarse = matchMedia('(pointer: coarse)').matches;
 
 export async function loadThree() {
   if (THREE) return THREE;
-  const [three, ec, rp, ub, op] = await Promise.all([
-    import('/versusx/vendor/three.module.min.js'), import('/versusx/vendor/addons/EffectComposer.js'), import('/versusx/vendor/addons/RenderPass.js'),
-    import('/versusx/vendor/addons/UnrealBloomPass.js'), import('/versusx/vendor/addons/OutputPass.js'),
-  ]);
-  THREE = three;
-  ({ EffectComposer } = ec); ({ RenderPass } = rp); ({ UnrealBloomPass } = ub); ({ OutputPass } = op);
+  const three = await import('/versusx/vendor/three.module.min.js');
+  // phones: the extra varnish layer costs as much as the rest of the material together, and nobody misses it
+  class Phys extends three.MeshPhysicalMaterial {
+    constructor(o = {}) { if (coarse) { o = { ...o }; delete o.clearcoat; delete o.clearcoatRoughness; } super(o); }
+  }
+  THREE = { ...three, MeshPhysicalMaterial: Phys };
   return THREE;
 }
-
-export const coarse = matchMedia('(pointer: coarse)').matches;
 
 // a flat colour that isn't affected by the lights (markers, hints). It no longer glows: the games
 // look like the real thing now, not neon.
@@ -109,78 +108,123 @@ function warmRoom() {
   return room;
 }
 
-// A full-size 3D view inside `host`. Returns { scene, camera, renderer, frame(fn), fit, pick(event, objects) }.
-// The quality steps down by itself if the device is slow.
-export async function createStage(host, { fov = 34, bloom = 0, shadows = true } = {}) {
-  await loadThree();
+// ---------- one drawing engine for every game ----------
+// Phones allow only a few WebGL contexts and each one eats memory, so all the 3D tables share a single renderer.
+// Its canvas moves into whichever table is on screen; a table that leaves the screen gives its graphics memory back.
+let R = null;
+const stages = [];
+const Q_KEY = 'vx.q3d', Q_MAX = 2;
+// Sharpness: never below 1.5 dots per pixel on a phone, so text and edges stay crisp whatever the speed
+const RATIO = [1.5, 1.75, coarse ? 2 : 2];
+function engine() {
+  if (R) return R;
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
-  } catch {
-    return null;
-  }
+  } catch { return null; }
+  renderer.debug.checkShaderErrors = false; // that check makes the phone stop and wait for every material
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = shadows;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.domElement.className = 'stage3d';
-  host.prepend(renderer.domElement);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = coarse ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false; // asked for frame by frame below
+  const cv = renderer.domElement;
+  cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none';
+  R = { renderer, cv, active: null, env: null, raf: 0, prev: 0, slow: [], quality: Q_MAX, n: 0 };
+  try { const q = Number(localStorage.getItem(Q_KEY) ?? Q_MAX); if (q >= 0 && q <= Q_MAX) R.quality = q; } catch {}
+  const light = () => { const p = new THREE.PMREMGenerator(renderer); R.env = p.fromScene(warmRoom(), 0.04).texture; p.dispose(); for (const s of stages) s.scene.environment = R.env; };
+  light();
+  // the phone took the graphics memory away (another app, a call): pick up again when it comes back
+  cv.addEventListener('webglcontextrestored', () => { light(); for (const s of stages) s.dirty = 3; });
+  return R;
+}
+// get the engine itself ready while the player is still on the menus
+export const warmEngine = () => loadThree().then(() => { engine(); });
+const shown = (s) => s.host.offsetParent !== null && s.host.clientWidth > 0;
+function freeGpu(st) {
+  const mats = new Set();
+  st.scene.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) mats.add(m); if (o.shadow?.map) { o.shadow.map.dispose(); o.shadow.map = null; } });
+  for (const m of mats) for (const k of ['map', 'bumpMap', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap']) m[k]?.dispose?.();
+}
+function activate(st) {
+  if (R.active && R.active !== st) freeGpu(R.active);
+  R.active = st;
+  st.el.append(R.cv);
+  if (coarse) st.scene.traverse((o) => { if (o.isLight && o.shadow) { const m = o.shadow.mapSize; if (m.x > 1024 || m.y > 1024) m.set(Math.min(m.x, 1024), Math.min(m.y, 1024)); } });
+  R.renderer.toneMappingExposure = st.exposure;
+  st.fit();
+  // the phone prepares this table's materials in the background, so the page never freezes while it opens
+  st.wait = true;
+  const go = () => { st.wait = false; st.dirty = 3; };
+  setTimeout(go, 4000);
+  R.renderer.compileAsync(st.scene, st.camera).then(go, go);
+}
+function loop(ms) {
+  R.raf = requestAnimationFrame(loop);
+  let st = null;
+  if (!document.hidden) for (let i = stages.length - 1; i >= 0 && !st; i--) if (stages[i].frameFn && shown(stages[i])) st = stages[i];
+  if (!st) { R.prev = 0; R.slow.length = 0; return; }
+  if (R.active !== st) { activate(st); R.prev = 0; }
+  if (st.wait) return;
+  const gap = R.prev ? (ms - R.prev) / 1000 : 0.016;
+  R.prev = ms;
+  // after a hiccup things carry on from where they were instead of jumping ahead
+  const still = st.frameFn(Math.min(0.05, gap), ms / 1000) === false;
+  if (still && st.dirty <= 0) { st.idle = (st.idle || 0) + 1; R.slow.length = 0; return; } // nothing moved: the picture is already right
+  st.idle = 0;
+  if (st.dirty > 0) st.dirty--;
+  R.renderer.shadowMap.needsUpdate = R.quality === Q_MAX || R.n % 2 === 0 || st.dirty > 0;
+  R.n++;
+  R.renderer.render(st.scene, st.camera);
+  if (!st.seen) { st.seen = true; st.el.classList.add('ready'); }
+  // a phone that can't keep up for three seconds running gets a slightly lighter picture (once, and it is remembered)
+  st.age = (st.age || 0) + 1;
+  if (st.age > 90) R.slow.push(gap);
+  if (R.slow.length >= 90) {
+    const mid = R.slow.sort((a, b) => a - b)[45];
+    R.slow.length = 0;
+    if (mid > 1 / 32 && R.quality > 0) { R.quality--; st.fit(); try { localStorage.setItem(Q_KEY, R.quality); } catch {} }
+  }
+}
+
+// A full-size 3D view inside `host`. Returns { scene, camera, el (where touches land), frame(fn), fit, pick(event, objects) }.
+// frame(fn): fn(dt, now) runs every frame while the view is on screen. Return false from it when nothing moved.
+export async function createStage(host, { fov = 34, exposure = 1.05 } = {}) {
+  await loadThree();
+  if (!engine()) return null;
+  const el = document.createElement('div');
+  el.className = 'stage3d';
+  host.prepend(el);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0f212e');
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(warmRoom(), 0.04).texture;
+  scene.environment = R.env;
   const camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 200);
-  // smooth edges even through the glow effect (4x multisampling in the effect buffers)
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-  composer.addPass(new RenderPass(scene, camera));
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), bloom, 0.4, 0.97);
-  composer.addPass(bloomPass);
-  composer.addPass(new OutputPass());
-  const st = { renderer, scene, camera, composer, bloom: bloomPass, quality: 2, fps: [], onFit: null, raf: 0, frameFn: null, alive: true, warm: 0 };
+  const st = { host, el, renderer: R.renderer, scene, camera, exposure, onFit: null, frameFn: null, dirty: 3 };
+  let size = '';
   st.fit = () => {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
-    const pr = Math.min(devicePixelRatio || 1, st.quality >= 2 ? 2 : st.quality === 1 ? 1.5 : 1.25);
-    renderer.setPixelRatio(pr);
-    renderer.setSize(w, h, false);
-    composer.setPixelRatio(pr);
-    composer.setSize(w, h);
-    bloomPass.resolution.set(w / 2, h / 2);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    st.onFit?.(w, h);
+    if (R.active === st) {
+      const pr = Math.max(1, Math.min(devicePixelRatio || 1, RATIO[R.quality]));
+      const now = `${w}x${h}x${pr}`;
+      if (now !== R.size) { R.size = now; R.renderer.setPixelRatio(pr); R.renderer.setSize(w, h, false); }
+    }
+    if (size !== `${w}x${h}` || R.active === st) { size = `${w}x${h}`; st.onFit?.(w, h); }
+    st.dirty = 3;
   };
   new ResizeObserver(st.fit).observe(host);
   st.fit();
-  // draw every animation frame while the view is on screen
-  let prev = 0;
-  const loop = (ms) => {
-    st.raf = 0;
-    if (!st.alive) return;
-    const dt = Math.min(0.1, prev ? (ms - prev) / 1000 : 0.016);
-    prev = ms;
-    if (host.offsetParent !== null && !document.hidden) {
-      st.frameFn?.(dt, ms / 1000);
-      // judge the speed only after the first two seconds (starting up is always slow)
-      st.warm += dt;
-      if (st.warm > 2) st.fps.push(dt);
-      if (st.fps.length >= 60) {
-        const avg = st.fps.reduce((a, b) => a + b, 0) / st.fps.length;
-        st.fps.length = 0;
-        if (avg > 1 / 36 && st.quality > 0) { st.quality--; renderer.shadowMap.enabled = shadows && st.quality > 0; st.fit(); }
-      }
-      if (st.quality > 0 && bloom > 0) composer.render(dt);
-      else renderer.render(scene, camera);
-    } else prev = 0;
-    st.raf = requestAnimationFrame(loop);
-  };
-  st.frame = (fn) => { st.frameFn = fn; if (!st.raf) st.raf = requestAnimationFrame(loop); };
+  // Phones follow every tap with a second, made-up click, and it lands on whatever is there by then: a pop-up that
+  // has just opened, for one (it used to choose a Whot shape, or close the chess promotion box). Stop it at the source.
+  el.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  st.frame = (fn) => { st.frameFn = fn; stages.push(st); if (!R.raf) R.raf = requestAnimationFrame(loop); };
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   // what's under the pointer: the first hit among `objects` (searched with their children)
   // A near miss still counts: if nothing is right under the finger, look a little around it.
   const RING = [[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10], [16, 16], [-16, 16], [16, -16], [-16, -16], [22, 0], [-22, 0], [0, 22], [0, -22]];
   st.pick = (e, objects, { reach = true } = {}) => {
-    const r = renderer.domElement.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
     for (const [dx, dy] of reach ? RING : RING.slice(0, 1)) {
       ndc.set(((e.clientX + dx - r.left) / r.width) * 2 - 1, -((e.clientY + dy - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
@@ -191,7 +235,7 @@ export async function createStage(host, { fov = 34, bloom = 0, shadows = true } 
   };
   // A tap: fires the moment the finger lifts (no waiting for the browser's click), ignores drags.
   st.onTap = (fn) => {
-    const cv = renderer.domElement;
+    const cv = el;
     let down = null;
     cv.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; });
     cv.addEventListener('pointerup', (e) => {
@@ -237,16 +281,20 @@ export function makeSparks(scene, { glow = false } = {}) { // glow: light on a d
       }
     },
     update(dt) {
+      let live = 0;
       for (let i = 0; i < N; i++) {
         const p = P[i];
-        if (p.life <= 0) { col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = 0; continue; }
+        if (p.life > 0) live++;
+        if (p.life <= 0) { pos[i * 3 + 1] = -999; continue; } // burnt out: out of sight (they used to stay behind as black specks)
         p.life -= dt; p.vy -= 7 * dt;
         p.x += p.vx * dt; p.y = Math.max(0.02, p.y + p.vy * dt); p.z += p.vz * dt;
         const k = Math.max(0, p.life / p.max);
         pos.set([p.x, p.y, p.z], i * 3);
         col.set([p.r * k, p.g * k, p.b * k], i * 3);
       }
-      geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
+      if (live || this.was) geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
+      const moving = live || this.was; this.was = live;
+      return !!moving;
     },
   };
 }

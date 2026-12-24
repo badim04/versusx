@@ -312,9 +312,10 @@ export async function createCardTable(host, { face, onTap, felt = ['#1f7e43', '#
     table.scale.set(sx, 1, sz); rail.scale.set(sx, sz, 1);
     // far enough back that the whole table width fits, even on a narrow phone
     const vf = (camera.fov * Math.PI) / 360, hf = Math.atan(Math.tan(vf) * aspect);
-    const d = Math.max((6.6 * sx) / Math.tan(hf), 5.0 / Math.tan(vf)), tilt = 1.0;
+    const low = innerWidth < 1024 && aspect > 0.9; // a small, wide window on a phone: come closer, the far rim may leave the picture
+    const d = Math.max((6.6 * sx) / Math.tan(hf) * (low ? 0.7 : 1), (low ? 4.15 : 5.0) / Math.tan(vf)), tilt = 1.0;
     camera.position.set(0, Math.sin(tilt) * d, Math.cos(tilt) * d + 0.4);
-    camera.lookAt(0, 0, 0.35);
+    camera.lookAt(0, 0, low ? 0.75 : 0.35);
   }
   st.onFit = fitCamera;
   fitCamera();

@@ -47,8 +47,8 @@
   text-shadow: 0 3px 0 #0b1a24, 0 6px 24px rgba(0, 0, 0, .7); -webkit-text-stroke: 1px rgba(0, 0, 0, .25); }
 .callout.go { animation: calloutIn 1.9s var(--ease) forwards; }
 @keyframes calloutIn {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(2.4) rotate(-6deg); filter: blur(10px); }
-  14% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-3deg); filter: none; }
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(2.4) rotate(-6deg); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-3deg); }
   80% { opacity: 1; transform: translate(-50%, -50%) scale(1.04) rotate(-3deg); }
   100% { opacity: 0; transform: translate(-50%, -60%) scale(.9) rotate(-3deg); }
 }
@@ -59,7 +59,7 @@
 .soundRow i { font-style: normal; font-weight: 800; padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, .08); }
 .soundRow.on i { background: var(--neon-grad); box-shadow: var(--glow-pink); }
 .viewBtn { position: absolute; right: 10px; top: 10px; z-index: 2; padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #fff;
-  background: rgba(15, 33, 46, .85); box-shadow: inset 0 0 0 1px var(--line); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  background: rgba(15, 33, 46, .85); box-shadow: inset 0 0 0 1px var(--line);; }
 .viewBtn:hover { box-shadow: inset 0 0 0 1px var(--cyan), var(--glow-cyan); }
 .is3d .c4Board { display: none; }
 .c4.is3d { padding: 0; }
@@ -227,7 +227,7 @@ body.playing { overscroll-behavior: none; overflow-anchor: none; }
 
 /* flat chess pieces (top view) */
 .cSq .cp { display: grid; place-items: center; width: 100%; height: 100%; }
-.chessPc { width: 92%; height: 92%; overflow: visible; filter: drop-shadow(0 1.5px 1px rgba(0, 0, 0, .3)); }
+.chessPc { width: 94%; height: 94%; overflow: visible; }
 .chessPc path, .chessPc circle { stroke: #000; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .chessPc.w path, .chessPc.w circle { fill: #fff; }
 .chessPc.b path, .chessPc.b circle { fill: #2b2b2b; }
@@ -356,7 +356,8 @@ body.replaying .viewSwitch, body.replaying .flatBtn { pointer-events: auto; }
 .fPill { position: absolute; left: var(--x); top: 20%; padding: 9px 16px; border-radius: 12px; font-size: 14px; color: #a9b6cf; white-space: nowrap;
   background: var(--surface-2); border: 1px solid var(--line); transform: rotate(var(--r)); opacity: .45; animation: fPill 6s ease-in-out infinite var(--d); }
 .fPill:nth-child(2) { top: 6%; } .fPill:nth-child(4) { top: 66%; } .fPill:nth-child(5) { top: 74%; }
-.fPill.main { top: 40%; left: 50%; transform: translateX(-50%); opacity: 1; color: #fff; font-size: 17px; background: var(--primary); border-color: rgba(255,255,255,.25); box-shadow: 0 10px 30px rgba(0,0,0,.45); animation: fPillMain 3s ease-in-out infinite; }
+.fPill.main { top: 40%; left: 50%; transform: translateX(-50%); opacity: 1; color: #fff; font-size: 17px; background: var(--primary); border-color: rgba(255,255,255,.25); box-shadow: 0 10px 30px rgba(0,0,0,.45); animation: trophyBob 3s ease-in-out infinite; }
+@keyframes trophyBob { 50% { transform: translateY(-6px); } }
 @keyframes fPill { 50% { transform: rotate(var(--r)) translateY(-8px); } }
 @keyframes fPillMain { 50% { transform: translateX(-50%) translateY(-6px) scale(1.03); } }
 /* 3: the tournament trophy and how close we are */
@@ -764,3 +765,52 @@ body:has(.d-wordduel):has(#duelTable:not(.hidden)) .bigPop { top: 17%; }
 }
 @media (max-width: 359px) { .atk em { font-size: 0; } }
 @media (max-width: 899px) and (max-height: 600px) and (orientation: portrait) { .numSay { display: none; } .numShow input { height: 46px; } }
+
+/* ---------- phones of every width ---------- */
+/* nothing may push the page wider than the screen: on a 360-wide phone one wide row used to slide everything off the right edge */
+html, body { overflow-x: clip; max-width: 100%; }
+main, .screen, .card, .pane, .stage > * { min-width: 0; }
+.chipsRow .fmtRow > span { flex-basis: auto; min-width: 58px; }
+@media (max-width: 400px) { .modeTabs button { font-size: 13px; } .chipsRow .fmtRow > span { min-width: 50px; font-size: 11px; } .chipsRow .fmtRow button { font-size: 13px; } }
+/* chess: 3D or 2D */
+.viewBtn { position: absolute; right: 10px; top: 10px; z-index: 4; min-width: 46px; height: 38px; padding: 0 12px; border-radius: 12px; font-weight: 900; font-size: 15px; color: #fff; background: rgba(10, 20, 30, .78); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); }
+.viewBtn:active { transform: scale(.94); }
+.promoPick button { aspect-ratio: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; color: #1d2b1a; }
+.promoPick button b { font-size: 13px; } .promoPick .cp { width: 100%; aspect-ratio: 1; font-size: 0 !important; -webkit-text-stroke: 0; } .promoPick .chessPc { width: 88%; height: 88%; }
+.promoPick button:active { background: #f6f68a; }
+/* it's your move: only opacity moves, so the phone doesn't repaint the bar over and over */
+.pbar.me.turn { animation: none; position: relative; box-shadow: 0 0 0 1px var(--accent) inset; }
+@media (prefers-reduced-motion: no-preference) { .pbar.me.turn::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 18px rgba(200, 255, 61, .5); animation: goGlow 1.6s ease-in-out infinite; will-change: opacity; } @keyframes goGlow { 0%, 100% { opacity: 0; } 50% { opacity: 1; } } }
+@media (max-width: 899px) { body.playing .chess:not(.is3d) .chessBoard { width: min(100%, 100dvh - 190px); margin: 0 auto; border-radius: 6px; box-shadow: none; flex: none; } body.playing .chess:not(.is3d) .viewBtn { top: auto; bottom: 8px; } }
+/* the computer's speed */
+.speedRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.speedRow button { padding: 11px 4px; border-radius: 10px; background: var(--surface-2); font-weight: 800; font-size: 14px; transition: transform .15s, background .15s; }
+.speedRow button.on { outline: 2px solid var(--accent, #00e701); background: var(--surface-3); }
+.speedRow button:active { transform: scale(.96); }
+.shapePick button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 84px; aspect-ratio: auto; } .shapePick button svg { width: 42px; height: 42px; } .shapePick button b { font-size: 14px; }
+/* call-outs fold onto two lines instead of running off a narrow screen */
+@media (max-width: 700px) { .callout, .bigPop { white-space: normal; width: max-content; max-width: 92vw; text-align: center; line-height: 1.05; text-wrap: balance; } .callout { font-size: clamp(28px, 9.5vw, 44px); } }
+/* Picture Guess: long words and wide pictures always fit across */
+.picSlots { width: 100%; } .picSlots .word { max-width: calc(100% - 12px); } .picSlots .word > span { flex: 0 1 clamp(24px, 7.5vw, 36px); min-width: 0; font-size: clamp(13px, 4.4vw, 20px); }
+.picPics .pp { min-width: 0; font-size: min(clamp(60px, 24vw, 150px), 26dvh); } .picPics:has(.pp ~ .pp ~ .pp) .pp { font-size: min(clamp(44px, 16vw, 110px), 24dvh); }
+/* small phones */
+@media (max-width: 380px) { body.playing .is3d .tankCtl .slider { grid-template-columns: auto 36px minmax(0, 1fr) 36px !important; font-size: 11px !important; } body.playing .is3d .tankCtl .tStep { width: 36px !important; } body.playing .tankCtl .slider b { font-size: 16px !important; } }
+@media (max-height: 640px) { body.playing .wdPts { display: none; } }
+/* the note over the blackjack table gets its own plate, so it never mixes with the lettering on the felt */
+.bj.is3d .bjMid:not(:empty):not(:has(.pts)) { padding: 6px 14px; border-radius: 999px; background: rgba(8, 24, 18, .86); white-space: nowrap; font-size: 14px; min-height: 0; }
+/* phone on its side */
+@media (max-width: 1023px) and (max-height: 520px) and (orientation: landscape) {
+  body.playing .jp.is3d .jpSeats { display: none !important; } body.playing .jp.is3d .jpSignal { position: absolute; left: 14px; bottom: 96px; } body.playing .jp.is3d { position: relative; }
+  body.playing .jp.is3d .jpCall { position: absolute; right: 14px; bottom: 60px; padding: 8px 16px; } body.playing .jp.is3d .jpCall small { display: none; }
+  body.playing .jp.is3d .jpSignal { bottom: 64px; font-size: 12px; padding: 4px 10px; max-width: 55%; }
+  body.playing .wdTiles span { max-height: 46px; aspect-ratio: auto; height: 46px; } body.playing .wdKeys button { height: 34px; } body.playing .wdClue small { display: none; } body.playing .wdSolve input, body.playing .wdSolve .btn { padding-block: 6px; }
+}
+@media (max-width: 1023px) and (max-height: 520px) and (orientation: landscape) { body.playing .jp.is3d .jpInfo { visibility: hidden; height: 34px; } body.playing .wdTiles span { height: 36px !important; } body.playing .wdKeys { gap: 4px; } body.playing .wdKeys button { height: 31px !important; } body.playing .wdNews { min-height: 0; font-size: 12px; } }
+/* narrow phones: pages */
+.tHero > * { min-width: 0; } .tHero > div:last-child { flex: 1 1 0; }
+@media (max-width: 380px) {
+  .tHero { flex-direction: column; align-items: flex-start; } .tHero h1 { font-size: 24px; } .tHero > * { max-width: 100%; }
+  .sheet .modeTabs, .pageSheet .modeTabs { overflow-x: auto; scrollbar-width: none; } .pageSheet .modeTabs button { flex: 1 0 auto; padding-inline: 8px; font-size: 12.5px; }
+}
+.statStrip b { white-space: nowrap; } @media (max-width: 380px) { .statStrip { grid-template-columns: 1fr 1fr !important; } }
+@media (max-width: 380px) { .pageSheet .tabs, .sheet .tabs { overflow-x: auto; scrollbar-width: none; } .pageSheet .tabs button, .sheet .tabs button { flex: 1 0 auto; padding: 8px 9px; } }

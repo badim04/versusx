@@ -196,7 +196,9 @@ export function applyMove(s, move) {
   if (s.result) throw new Error('game over');
   const from = typeof move?.from === 'string' ? sq(move.from) : -1, to = typeof move?.to === 'string' ? sq(move.to) : -1;
   const legal = legalMoves(s);
-  const m = legal.find((x) => x.from === from && x.to === to && (x.promo || null) === (x.promo ? (move.promo || 'q') : null));
+  const hits = legal.filter((x) => x.from === from && x.to === to);
+  if (hits[0]?.promo && !move.promo) throw new Error('pick a piece'); // never chosen for you
+  const m = hits.find((x) => !x.promo || x.promo === move.promo);
   if (!m) throw new Error('illegal move');
   const { board, castling, ep } = play(s, m);
   const moved = s.board[m.from].toLowerCase(), captured = !!s.board[m.to] || !!m.enPassant;

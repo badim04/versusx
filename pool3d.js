@@ -35,7 +35,7 @@ function ballTexture(n) {
 export async function createPool3d(host) {
   const st = await createStage(host, { fov: 50 });
   if (!st) return null;
-  st.renderer.toneMappingExposure = 0.9;
+  st.exposure = 0.9;
   const { scene, camera } = st;
   scene.background = new THREE.Color('#2a1b10');
   const key = roomLights(scene, { key: [0.6, 4.2, 0.8], size: 2.2, intensity: 1.6 });
@@ -309,7 +309,7 @@ export async function createPool3d(host) {
   // a finger position -> table units (on the cloth), or null
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BR), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hitP = new THREE.Vector3();
   function tableAt(e) {
-    const r = st.renderer.domElement.getBoundingClientRect();
+    const r = st.el.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     if (!ray.ray.intersectPlane(plane, hitP)) return null;

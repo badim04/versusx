@@ -144,7 +144,7 @@ export async function createC4(host, { onDrop } = {}) {
   });
 
   const colAt = (e) => st.pick(e, colHits)?.object.userData.col;
-  const cv = st.renderer.domElement;
+  const cv = st.el;
   cv.addEventListener('pointermove', (e) => {
     if (coarse || !canPlay) return;
     const c = colAt(e);

@@ -16,7 +16,7 @@ export async function createTanks3d(host) {
   const st = await createStage(host, { fov: 38 });
   if (!st) return null;
   const { scene, camera } = st;
-  st.renderer.toneMappingExposure = 1.0;
+  st.exposure = 1.0;
 
   // ---------- sky, sun, far hills, clouds ----------
   scene.background = canvasTexture(16, 512, (x, w, h) => {
@@ -478,7 +478,7 @@ export async function createTanks3d(host) {
   // a finger position -> a point on the battlefield (game pixels)
   const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.15), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hitP = new THREE.Vector3();
   function fieldAt(e) {
-    const r = st.renderer.domElement.getBoundingClientRect();
+    const r = st.el.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     if (!ray.ray.intersectPlane(plane, hitP)) return null;

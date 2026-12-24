@@ -34,7 +34,7 @@ export function bear(color) {
 export async function createKnockout3d(host, { onAim, sound }) {
   const st = await createStage(host, { fov: 32 });
   if (!st) return null;
-  const { scene, camera, renderer } = st;
+  const { scene, camera } = st;
   scene.background = gradient(['#5aa7dd', '#a9d8f2', '#e9f7ff']);
   scene.fog = new THREE.Fog('#bfe3f5', 32, 70);
   scene.add(new THREE.HemisphereLight('#f2fbff', '#3f7fae', 1.15));
@@ -120,7 +120,7 @@ export async function createKnockout3d(host, { onAim, sound }) {
   hint.count = 0; hint.frustumCulled = false; scene.add(hint);
 
   // ---------- aiming ----------
-  const at = pointer(st, new THREE.Vector3(0, 1, 0), -(ICE + 0.35)), cv = renderer.domElement;
+  const at = pointer(st, new THREE.Vector3(0, 1, 0), -(ICE + 0.35)), cv = st.el;
   cv.addEventListener('pointerdown', (e) => {
     if (!aiming || play) return;
     const p = at(e); if (!p) return;

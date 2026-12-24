@@ -18,13 +18,13 @@ const send = (g, move) => ctx.send({ type: 'move', matchId: g.id, move });
 const set = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
 export const ARCADE = new Set(['blocks', 'bubbles', 'knockout', 'sea']);
 export const TIMED = new Set(['blocks', 'bubbles']); // both play at once against one clock
-const PATH = { blocks: ['/versusx/blocks3d.js', 'createBlocks3d'], bubbles: ['/versusx/bubbles3d.js', 'createBubbles3d'], knockout: ['/versusx/knockout3d.js', 'createKnockout3d'], sea: ['/versusx/sea3d.js', 'createSea3d'] };
+const PATH = { blocks: [() => import('/versusx/blocks3d.js'), 'createBlocks3d'], bubbles: [() => import('/versusx/bubbles3d.js'), 'createBubbles3d'], knockout: [() => import('/versusx/knockout3d.js'), 'createKnockout3d'], sea: [() => import('/versusx/sea3d.js'), 'createSea3d'] };
 
 // ---------- the 3D table: made once, kept for the next match ----------
 const V = {};
 function table(id, handlers) {
   const v = (V[id] ||= { view: null, failed: false });
-  v.loading ||= import(PATH[id][0]).then((m) => m[PATH[id][1]]($(`#${id}3d`), handlers))
+  v.loading ||= PATH[id][0]().then((m) => m[PATH[id][1]]($(`#${id}3d`), handlers))
     .then((x) => { v.view = x; v.failed = !x; }).catch((e) => { console.warn(`3D ${id} unavailable`, e); v.failed = true; })
     .then(() => { $(`#${id}Table`).classList.toggle('no3d', v.failed); if (game()?.game === id) RENDER[id](); });
   return v.view;
