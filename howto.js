@@ -130,7 +130,7 @@ const whot = {
     { title: '8 · Suspension', text: 'The next player misses their turn.',
       art: svg(WB, `${table(['7', 'circle'])}${seat(250, 45, 'Next')}${seat(70, 45, 'After')}${fly('160,170;160,170;160,100;160,100', '0;.2;.4;1', 3.4, wc('8', 'circle'))}
         ${badge(250, 105, 'Skipped', '#ff8da1', '#3a0d16', appear(0.45, 3.4))}`) },
-    { title: '2 · Pick two, 5 · Pick three', text: 'The next player picks 2 (or 3), unless they block it with the same number. A block cancels it: nothing adds up or moves on.',
+    { title: '2 · Pick two, 5 · Pick three', text: 'The next player picks 2 (or 3), unless they block it with the same number. A block cancels it. Before a game you can choose to make 5 a plain card instead.',
       art: svg(WB, `${table(['7', 'circle'])}${seat(250, 45, 'Them')}${fly('160,170;160,170;160,100;160,100', '0;.1;.28;1', 4.4, wc('2', 'circle'))}
         ${badge(250, 105, 'Pick 2', '#ff8da1', '#3a0d16', appear(0.3, 4.4, 0.55))}
         ${fly('250,45;250,45;250,45;168,96;168,96', '0;.1;.55;.72;1', 4.4, wc('2', 'star'))}
@@ -152,9 +152,10 @@ const whot = {
     { h: 'Action cards', items: [
       '1 Hold on: everyone holds and you play again.', '8 Suspension: the next player misses their turn.',
       '2 Pick two / 5 Pick three: the next player picks 2 or 3 from the market. They can block it by playing the same number (a 2 on a 2, a 5 on a 5). A block cancels the pick: it is not added up and not passed to the next player.',
+      'House rule, chosen under Card 5 before you play: with "Plain card", a 5 has no effect and you can finish on it.',
       '14 General market: every other player picks one card, then you play again.', '20 Whot: wild. Name the next shape.'] },
     { h: 'Winning', items: [
-      'The first player to play their last card wins (check up).', 'Your last card must be a plain card. You can’t finish on 1, 2, 5, 8, 14 or 20: go to market instead.',
+      'The first player to play their last card wins (check up).', 'Your last card must be a plain card. You can’t finish on 1, 2, 5, 8, 14 or 20: go to market instead. (5 is fine when it is set to be a plain card.)',
       'If the market runs out, everyone counts their cards: the lowest total wins (stars count double). Equal lowest = draw.'] },
     { h: 'Time', items: ['You have a short time for each turn. If it runs out, you go to market (or take the pick) automatically.'] },
   ],
@@ -608,17 +609,37 @@ const numduelH = {
   ],
 };
 
+const sq = (x, y, ch, fill = '#fdf6e3', n = '', a = '') => `<g transform="translate(${x},${y})">${a ? `<g opacity="0">${a}` : ''}<rect width="30" height="30" rx="5" fill="${fill}"/>${n ? `<text x="3" y="9" font-size="8" font-weight="700" ${F} fill="#1c2b36">${n}</text>` : ''}${ch ? `<text x="15" y="23" text-anchor="middle" font-size="18" font-weight="900" ${F} fill="#1c2b36">${ch}</text>` : ''}${a ? '</g>' : ''}</g>`;
+const cwRow = (word, x, y, fill, t = null, n = '1') => [...word].map((c, i) => sq(x + i * 32, y, '', '#fdf6e3', i ? '' : n) + (t == null ? sq(x + i * 32, y, c, fill, i ? '' : n) : sq(x + i * 32, y, c, fill, i ? '' : n, appear(t + i * 0.05, 3.6)))).join('');
+const crosswordH = {
+  slides: [
+    { title: 'One crossword, two players', text: 'You both get the same crossword at the same moment. Tap a square to pick a word, read its clue, and type.',
+      art: svg(QB, `${cwRow('TIGER', 80, 50, '#cfe6ff', 0.2)}${sq(144, 18, '')}${sq(144, 82, '')}${sq(144, 114, '')}${badge(160, 170, 'Big cat with stripes', '#ffd54a', '#1c2b36')}`) },
+    { title: 'First to solve it takes it', text: 'Fill the last letter and the word is checked by itself. Right: it is yours, 10 points a letter, and it shows for both of you.',
+      art: svg(QB, `${cwRow('TIGER', 80, 40, '#c8ff3d', 0.15)}${cwRow('MOON', 96, 100, '#ff9d57', 0.5, '3')}${badge(80, 165, 'You +50', '#c8ff3d', '#16264a', appear(0.4, 3.6))}${badge(240, 165, 'Them +40', '#ff9d57', '#3a1a00', appear(0.72, 3.6))}`) },
+    { title: 'Use the crossings', text: 'Every solved word leaves letters for the words that cross it, whoever solved it. Look there first.',
+      art: svg(QB, `${cwRow('TIGER', 80, 80, '#c8ff3d')}${sq(144, 48, 'E', '#cfe6ff', '2', appear(0.3, 3))}${sq(144, 112, 'G', '#cfe6ff', '', appear(0.5, 3))}${badge(160, 175, 'EGG', '#ffd54a', '#1c2b36', appear(0.65, 3))}`) },
+    { title: 'Stuck?', text: 'The light bulb shows you one letter for 10 points; only you see it. A wrong word costs 5. Skip with the arrows and come back.',
+      art: svg(QB, `${cwRow('PIANO', 80, 60, '#fdf6e3').replace(/>[PIANO]<\/text>/g, '></text>')}${sq(80, 60, 'P', '#ffd9a0', '4', appear(0.35, 3))}${emo(160, 140, '💡', 34)}${badge(160, 175, 'one letter −10', '#ffb37c', '#3a1a00')}`) },
+  ],
+  rules: [
+    { h: 'The crossword', items: ['Both players see the same grid and clues at the same time. Four levels: Easy (3 minutes), Medium (4), Hard (5) and Expert (6). Each has a bigger grid and harder clues than the one before.', 'Tap a square to pick its word; tap it again for the word going the other way. The arrows go to the next clue.'] },
+    { h: 'Points', items: ['Solve a word first: +10 for each letter. It then belongs to you and fills in for both players.', 'Wrong word: −5, and your letters are cleared.', 'Light bulb: shows you the next letter of the word, −10. The other player does not see it.'] },
+    { h: 'Winning', items: ['The game ends when every word is solved or time runs out. Most points wins; level is a draw.', 'The words nobody solved are shown at the end.'] },
+  ],
+};
+
 const rpsH = {
   slides: [
     { title: 'Throw at the same time', text: 'Pick rock, paper or scissors. Your throw stays hidden until both of you have thrown.',
       art: svg(QB, `${emo(90, 120, '✊', 60)}${label(160, 112, 'VS', '#c8ff3d', 22)}${emo(230, 120, '✌️', 60)}`) },
     { title: 'Who wins', text: 'Rock beats scissors. Scissors beats paper. Paper beats rock. The same throw is a tie: throw again.',
       art: svg(QB, `${emo(70, 90, '✊', 40)}${label(110, 84, '>', '#fff', 20)}${emo(150, 90, '✌️', 40)}${label(190, 84, '>', '#fff', 20)}${emo(230, 90, '✋', 40)}${label(268, 84, '>', '#fff', 20)}${emo(300, 90, '✊', 30)}
-        ${badge(160, 160, 'First to 3 wins', '#c8ff3d', '#16264a')}`) },
+        ${badge(160, 160, 'Best of 3, 5, 7 or 11', '#c8ff3d', '#16264a')}`) },
   ],
   rules: [
     { h: 'Throws', items: ['Both players throw at the same time; nobody sees the other throw until both are in. 12 seconds a throw: out of time, a throw is made for you at random.', 'Rock beats scissors, scissors beats paper, paper beats rock. A tie doesn\'t count: throw again.'] },
-    { h: 'Winning', items: ['Best of 5: first to 3 throws won. Best of 3: first to 2.'] },
+    { h: 'Winning', items: ['Best of 3: first to 2 throws won. Best of 5: first to 3. Best of 7: first to 4. Best of 11: first to 6.'] },
   ],
 };
 
@@ -690,4 +711,4 @@ const seaH = {
   ],
 };
 
-export const HOWTO = { draft: draughts, connect4, whot, jackpot, blackjack, wordhunt, archery, chess, ludo, pool, hoops: hoopsH, tanks: tanksH, racing: racingH, wordduel: wordduelH, picture: pictureH, numduel: numduelH, rps: rpsH, blocks: blocksH, bubbles: bubblesH, knockout: knockoutH, sea: seaH };
+export const HOWTO = { draft: draughts, connect4, whot, jackpot, blackjack, wordhunt, archery, chess, ludo, pool, hoops: hoopsH, tanks: tanksH, racing: racingH, wordduel: wordduelH, crossword: crosswordH, picture: pictureH, numduel: numduelH, rps: rpsH, blocks: blocksH, bubbles: bubblesH, knockout: knockoutH, sea: seaH };

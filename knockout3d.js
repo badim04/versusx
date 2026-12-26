@@ -140,14 +140,16 @@ export async function createKnockout3d(host, { onAim, sound }) {
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 
   // ---------- the launch ----------
-  function launch(last, after, done) {
+  function launch(last, after, done, { slow = false } = {}) {
     // everyone back to where they stood (if you joined late they jump there), arrows for all to see
     sync(last.before, true); setRadius(last.round);
     const frames = [], hits = [];
     const r = simulate(last.before, last.shots, last.rad, last.next, { onFrame: (ps, t) => frames.push({ t, ps: ps.map((p) => ({ id: p.id, x: p.x, y: p.y, vx: p.vx, vy: p.vy, out: p.out })) }), onHit: (h) => hits.push(h) });
     for (const b of bears.values()) setArrow(b, last.shots[b.id]);
     mode = 'play';
-    play = { last, after, done, frames, hits, falls: r.falls, i: 0, h: 0, t: -0.85, end: r.time, cracked: false };
+    play = { last, after, done, frames, hits, falls: r.falls, i: 0, h: 0, t: slow ? -0.4 : -0.85, end: r.time, cracked: false, slow, rate: 1,
+      // slow motion lingers on the moments that decided it: bears going over the edge, or else the hardest hit
+      key: r.falls.some((f) => !f.crack) ? r.falls.filter((f) => !f.crack).map((f) => f.t) : hits.length ? [hits.reduce((a, b) => (b.power > a.power ? b : a)).t] : [] };
     sound('ready');
   }
   function sync(list, hard) {
@@ -155,7 +157,7 @@ export async function createKnockout3d(host, { onAim, sound }) {
     for (const [id, b] of bears) if (!seen.has(id) && (hard || b.state === 'gone')) { scene.remove(b.g, b.arrow); bears.delete(id); }
     for (const p of list) {
       const b = bears.get(p.id) || make(p), w = w3(p);
-      if (hard) Object.assign(b, { state: 'on', y: ICE, t: 0 }); b.x = w.x; b.z = w.z; b.arrow.visible = false; b.g.visible = true;
+      if (hard) Object.assign(b, { state: 'on', y: ICE, t: 0, cheer: false }); b.x = w.x; b.z = w.z; b.arrow.visible = false; b.g.visible = true;
     }
   }
   function setRadius(round) { rings.forEach((r, i) => { const on = i >= round - 1; if (on !== r.on) { r.on = on; r.m.visible = on; } }); setCrack(round < RADII.length ? RADII[round] * K : 0); }
@@ -169,7 +171,9 @@ export async function createKnockout3d(host, { onAim, sound }) {
   let cam = { d: 28 }, topA = 1.0;
   st.onFit = (w, h) => { const vf = Math.tan((camera.fov * Math.PI) / 360), a = w / h, r = RADII[0] * K + 0.7; topA = a < 0.8 ? 1.14 : 0.86; cam.d = Math.max(r / (vf * a), (r * Math.sin(topA) + 1.6) / vf) * (a < 0.8 ? 1.0 : 1.06) + 1.5; scene.fog.near = cam.d + 13; scene.fog.far = cam.d + 58; };
   st.fit();
-  st.frame((dt) => {
+  st.frame((real) => {
+    if (play?.slow) play.rate = damp(play.rate, play.key.some((t) => play.t > t - 0.3 && play.t < t + 0.55) ? 0.2 : 0.62, 7, real);
+    const dt = play?.slow ? real * play.rate : real;
     T += dt; water.tick(T);
     let slow = 1;
     if (play) {
@@ -232,7 +236,7 @@ export async function createKnockout3d(host, { onAim, sound }) {
     parts.update(dt, st);
   });
   return {
-    busy: () => !!play,
+    busy: () => !!play, skip() { if (play) play.t = Math.max(play.t, play.end + 2); },
     set(v) {
       if (v.you !== you) { you = v.you; flip = you === 'w' ? 1 : -1; for (const b of bears.values()) { scene.remove(b.g, b.arrow); } bears.clear(); }
       pucks = v.pucks; if (!play) { sync(pucks); setRadius(v.round); if (v.shots) for (const b of bears.values()) setArrow(b, v.shots[b.id]); }

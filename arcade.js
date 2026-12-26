@@ -243,6 +243,7 @@ function renderKnockout() {
       S.playing = true; S.round = st.last.round; S.busyUntil = performance.now() + st.last.ms + 3000;
       view.aiming(false);
       const last = st.last, after = st.pucks, before = { ...g.shown.left };
+      (S.film ||= []).push({ last, after });
       view.launch(last, after, () => {
         if (game() !== g) return;
         S.playing = false;
@@ -250,10 +251,12 @@ function renderKnockout() {
         g.shown = { left: Object.fromEntries(g.sides.map((s) => [s, after.filter((p) => p.side === s).length])) };
         const mine = before[g.you] - g.shown.left[g.you], theirs = before[o] - g.shown.left[o];
         if (now.result) { view.cheer(now.result.winner); if (now.result.winner) pop('knockout', now.result.winner === g.you ? 'LAST ONES STANDING!' : 'WIPED OUT!', now.result.winner === g.you ? 'big' : 'bad'); } else if (theirs > mine) pop('knockout', theirs > 1 ? `${theirs} OF THEM OUT!` : 'ONE OF THEM OUT!', 'big'); else if (mine > theirs) pop('knockout', mine > 1 ? `YOU LOST ${mine}` : 'YOU LOST ONE', 'bad'); else if (mine) pop('knockout', 'ONE EACH!');
+        // it's over: the deciding launch once more, slowly
+        if (now.result && ['knockout', 'last-in', 'standing'].includes(now.result.reason) && !S.slowDone && !document.hidden) { S.slowDone = true; S.slowSoon = true; setTimeout(() => { S.slowSoon = false; if (game() === g) slowReplay(g, null, true); }, 1500); }
         renderKnockout();
       });
     }
-    if (!S.playing) { const can = !g.ended && !st.result && !st.mine && S.sent !== st.round; view.set({ you: g.you, pucks: st.pucks, round: st.round, shots: st.mine || (can ? view.shots() : S.shots) }); view.aiming(can); }
+    if (!S.playing && !S.replaying) { const can = !g.ended && !st.result && !st.mine && S.sent !== st.round; view.set({ you: g.you, pucks: st.pucks, round: st.round, shots: st.mine || (can ? view.shots() : S.shots) }); view.aiming(can); }
   }
   ctx.renderBars(); ctx.renderPot();
   const L = g.shown.left, icons = (s) => Array.from({ length: st.each }, (_, i) => bearIcon(i < L[s])).join('');
@@ -262,11 +265,34 @@ function renderKnockout() {
   set($('#knockoutRound'), `Round ${round}`);
   const can = !!view && !g.ended && !st.result && !st.mine && S.sent !== st.round && !S.playing;
   const aimed = can ? Object.values(view.shots()).filter(([x, y]) => x * x + y * y > 0.0025).length : 0;
+  $('#knockoutTable').classList.toggle('slowmo', !!S.replaying);
   const btn = $('#knockoutGo'); btn.classList.toggle('hidden', !can); btn.classList.toggle('ready', aimed > 0);
   set(btn, aimed ? `Launch${aimed < L[g.you] ? ` <small>${aimed} of ${L[g.you]} aimed</small>` : ''}` : 'Stay put');
-  set($('#knockoutHint'), S.playing || g.ended || st.result ? '' : !can ? `Locked in. Waiting for ${esc(rival(g))}…` : !aimed ? 'Drag from a bear to aim it' : st.ready[o] ? `${esc(rival(g))} is ready` : 'The cracked ring breaks off after this launch');
+  set($('#knockoutHint'), S.replaying ? '🎬 Slow motion · tap to skip' : S.playing || g.ended || st.result ? '' : !can ? `Locked in. Waiting for ${esc(rival(g))}…` : !aimed ? 'Drag from a bear to aim it' : st.ready[o] ? `${esc(rival(g))} is ready` : 'The cracked ring breaks off after this launch');
   status(S.playing ? '' : g.ended || st.result ? 'Game over' : can ? 'Aim your bears, then launch' : `Waiting for ${rival(g)}…`, can);
 }
+
+// The game again in slow motion: every launch in order, or only the last one. Tap the table to skip.
+export function slowReplay(g, done, lastOnly = false) {
+  const S = g?.arc, view = V.knockout?.view, film = lastOnly ? S?.film?.slice(-1) : S?.film;
+  if (!film?.length || !view || S.replaying) return done?.();
+  S.replaying = true;
+  const finish = () => {
+    S.replaying = false;
+    if (game() !== g) return;
+    const w = g.state.result?.winner; if (w) view.cheer(w);
+    renderKnockout(); done?.();
+  };
+  const next = (i) => {
+    if (game() !== g || S.stop || i >= film.length) { S.stop = false; return finish(); }
+    pop('knockout', i === film.length - 1 ? 'THE FINAL LAUNCH' : `ROUND ${film[i].last.round}`);
+    view.launch(film[i].last, film[i].after, () => next(i + 1), { slow: true });
+  };
+  renderKnockout();
+  next(0);
+}
+// something is still being shown on the table
+export const arcadeBusy = (g) => g?.game === 'knockout' && !!V.knockout?.view && !!(g.arc?.playing || g.arc?.replaying || g.arc?.slowSoon);
 
 // ============================== SEA BATTLE ==============================
 const withSunk = (ships, marks, n) => ships.map((s) => ({ ...s, sunk: cellsOf(s).every(([r, c]) => marks[r * n + c] === 3) }));
@@ -369,7 +395,7 @@ export const ARCADE_RENDER = RENDER;
 // how long to wait after the last move before calling the game (so its ending has been seen)
 export function arcadeSettle(g) {
   if (g.result?.reason === 'aborted' || g.result?.reason === 'resign') return 900;
-  if (g.game === 'knockout') return Math.max(1400, (g.arc?.busyUntil || 0) - performance.now() + 1500);
+  if (g.game === 'knockout') return 900; // (onEnd waits for the table first, see arcadeBusy)
   if (g.game === 'sea') return 2600 + (g.arc?.q.length || 0) * 1800;
   return g.game === 'bubbles' && g.state.result?.reason === 'overflow' ? 1900 : 1300;
 }
@@ -400,6 +426,7 @@ export function initArcade(c) {
   ctx = c;
   setInterval(tick, 50);
   $('#knockoutGo').addEventListener('click', lockIn);
+  $('#knockoutTable').addEventListener('pointerdown', () => { const S = game()?.arc; if (game()?.game === 'knockout' && S?.replaying) { S.stop = true; V.knockout.view.skip(); } });
   $('#seaFire').addEventListener('click', seaFire);
   $('#seaShuffle').addEventListener('click', () => {
     const g = game(), S = g?.arc; if (g?.game !== 'sea' || g.state.phase !== 'place' || g.state.ready[g.you]) return;

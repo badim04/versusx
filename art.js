@@ -28,6 +28,7 @@ const ICONS = {
     <text x="8" y="24" font-size="10" font-weight="900" text-anchor="middle" ${F} fill="#1f3a12">W</text><path d="M18 26h4M30 26h4" stroke="#1f3a12" stroke-width="2"/>`,
   picture: `<rect x="3" y="7" width="15" height="19" rx="3" fill="#7cc4ff" transform="rotate(-6 10 16)"/><circle cx="10" cy="15" r="4.5" fill="#ffd34d"/><rect x="22" y="9" width="15" height="19" rx="3" fill="#ffd6e6" transform="rotate(6 30 18)"/>
     <circle cx="29.5" cy="18" r="4" fill="#ff7aa8"/><path d="M17 31h6M20 28v6" stroke="#c8ff3d" stroke-width="2.4"/>`,
+  crossword: `${[[4, 15], [14.5, 15], [25, 15], [14.5, 4.5], [14.5, 25.5]].map(([x, y], i) => `<rect x="${x}" y="${y}" width="9.5" height="9.5" rx="2" fill="${i < 3 ? '#c8ff3d' : i === 3 ? '#fdf6e3' : '#ff9d57'}"/>`).join('')}<text x="19.3" y="23" font-size="8.5" font-weight="900" text-anchor="middle" ${F} fill="#1c2b36">A</text>`,
   numduel: `<rect x="3" y="9" width="17" height="17" rx="4" fill="#1475e1"/><text x="11.5" y="21.5" font-size="9" font-weight="900" text-anchor="middle" ${F} fill="#fff">42</text>
     <rect x="20" y="14" width="17" height="17" rx="4" fill="#c8ff3d"/><text x="28.5" y="27" font-size="11" font-weight="900" text-anchor="middle" ${F} fill="#0b1a24">?</text>`,
   rps: `<circle cx="11" cy="14" r="8" fill="#ff5c7a"/><circle cx="29" cy="14" r="8" fill="#1475e1"/><circle cx="20" cy="29" r="8" fill="#c8ff3d"/>
@@ -186,7 +187,7 @@ function tankArt(x, y, col, ang) {
 const NAMES = {
   draft: 'DRAUGHTS', connect4: '4 IN A ROW', whot: 'WHOT!', jackpot: 'JACKPOT', blackjack: 'BLACKJACK',
   wordhunt: 'WORD HUNT', archery: 'ARCHERY', chess: 'CHESS', ludo: 'LUDO', pool: '8-BALL', tanks: 'TANKS',
-  hoops: 'BASKETBALL', racing: 'RACING', fight: 'FIGHTING', wordduel: 'WORD DUEL', picture: 'PICTURE GUESS', numduel: 'NUMBER DUEL', rps: 'ROCK PAPER SCISSORS', blocks: 'BLOCK DUEL', bubbles: 'BUBBLE SHOOTER', knockout: 'KNOCKOUT', sea: 'SEA BATTLE',
+  hoops: 'BASKETBALL', racing: 'RACING', fight: 'FIGHTING', wordduel: 'WORD DUEL', crossword: 'CROSSWORD', picture: 'PICTURE GUESS', numduel: 'NUMBER DUEL', rps: 'ROCK PAPER SCISSORS', blocks: 'BLOCK DUEL', bubbles: 'BUBBLE SHOOTER', knockout: 'KNOCKOUT', sea: 'SEA BATTLE',
 };
 
 export function poster(id) {

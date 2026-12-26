@@ -73,7 +73,8 @@ button:disabled { cursor: default; }
   .meText { display: none; }
   .me { padding: 4px; }
   .guestBtns .btn { padding: 9px 12px; font-size: 14px; }
-  .topRight { gap: 6px; }
+  .topIn { gap: 8px; }
+  .topRight { gap: 6px; min-width: 0; }
 
 }
 

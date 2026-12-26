@@ -4,7 +4,8 @@ import * as c4 from '/versusx/games/connect4/rules.js';
 import { HOWTO } from '/versusx/howto.js';
 import { icon, poster, heroArt } from '/versusx/art.js';
 import { initNewGames, NEW_RENDER, newFeed, chessFlat } from '/versusx/newgames.js';
-import { initArcade, ARCADE_RENDER, ARCADE, TIMED, arcadeFeed, arcadeDetail, arcadeRows, arcadeSettle } from '/versusx/arcade.js';
+import { initArcade, ARCADE_RENDER, ARCADE, TIMED, arcadeFeed, arcadeDetail, arcadeRows, arcadeSettle, arcadeBusy, arcadeView, slowReplay } from '/versusx/arcade.js';
+import { wordKey } from '/versusx/games/wordhunt/hash.js';
 import { initDuels, DUEL_RENDER, DUELS, duelFeed } from '/versusx/duels.js';
 import { initRacing, renderRacing, racingSnap, racingFeed, racingDetail, preloadRacing } from '/versusx/racing.js';
 import { unlock as unlockAudio, sfx, say, setMood, toggle as toggleSound, prefs as soundPrefs } from '/versusx/audio.js';
@@ -49,8 +50,9 @@ const GAME_LIST = [
   { id: 'sea', name: 'Sea Battle', live: true, cat: 'strategy', desc: 'Hide your fleet, hunt theirs. A hit earns another shot.' },
   { id: 'wordduel', name: 'Word Duel', live: true, cat: 'word', desc: 'Same hidden word, take turns. Right letters score, wrong ones cost. Fewest guesses wins.' },
   { id: 'picture', name: 'Picture Guess', live: true, cat: 'word', desc: 'We drop a picture puzzle. First to type what it says wins the round.' },
+  { id: 'crossword', name: 'Crossword', live: true, cat: 'word', desc: 'Same crossword, same moment. First to solve a word takes it. Four levels, easy to expert.' },
   { id: 'numduel', name: 'Number Duel', live: true, cat: 'quick', desc: 'Hide a number, coin flip, then take turns: higher or lower? First to find it wins.' },
-  { id: 'rps', name: 'Rock Paper Scissors', live: true, cat: 'quick', desc: 'Best of 5. Read your opponent, throw at the same time.' },
+  { id: 'rps', name: 'Rock Paper Scissors', live: true, cat: 'quick', desc: 'Best of 3, 5, 7 or 11. Read your opponent, throw at the same time.' },
   { id: 'racing', name: 'Racing', cat: 'sports', desc: 'Combat racing with missiles, mines and nitro. Being rebuilt: coming soon.' },
   { id: 'tanks', name: 'Tanks', live: true, cat: 'arcade', desc: 'Artillery duel: angle, power, wind, and big booms.' },
   { id: 'fight', name: 'Fighting', cat: 'fighting' },
@@ -75,7 +77,9 @@ const GAME_META = {
     formats: [
       { id: '2p', label: '1v1', sub: '5 cards', n: 2, opt: '5 cards' }, { id: '2q', label: 'Quick 1v1', sub: '3 cards', n: 2, opt: '3 cards' },
       { id: '3p', label: '3 players', sub: '5 cards', n: 3, opt: '5 cards' }, { id: '4p', label: '4 players', sub: '5 cards', n: 4, opt: '5 cards' },
-    ], friendFormat: '2p', optName: 'Cards',
+    ].flatMap((f) => [f, { ...f, id: `${f.id}x`, label: `${f.label} · 5 is plain`, sub: `${f.sub} · 5 is a plain card`, toggled: true }]),
+    friendFormat: '2p', optName: 'Cards',
+    toggle: { name: 'Card 5', on: 'Pick three', off: 'Plain card', suffix: 'x' }, // house rule, chosen before the game
   },
   jackpot: {
     name: 'Jackpot', bots: false,
@@ -170,6 +174,11 @@ const GAME_META = {
     sub: 'We drop a picture puzzle · first right answer wins the round · small typos are fine · wrong guesses cost 2',
     formats: [{ id: '5r', label: '5 pictures', sub: 'Classic' }, { id: '3r', label: '3 pictures', sub: 'Quick' }], friendFormat: '5r',
   },
+  crossword: {
+    name: 'Crossword', bots: true,
+    sub: 'Same crossword for both · first to solve a word takes it · 10 points a letter · wrong word −5',
+    formats: [{ id: 'easy', label: 'Easy', sub: '3 minutes' }, { id: 'medium', label: 'Medium', sub: '4 minutes' }, { id: 'hard', label: 'Hard', sub: '5 minutes' }, { id: 'expert', label: 'Expert', sub: '6 minutes' }], friendFormat: 'easy',
+  },
   numduel: {
     name: 'Number Duel', bots: true,
     sub: 'Hide a number · coin flip · take turns guessing theirs · higher or lower',
@@ -178,7 +187,7 @@ const GAME_META = {
   rps: {
     name: 'Rock Paper Scissors', bots: true,
     sub: 'Throw at the same time · rock beats scissors beats paper beats rock · ties thrown again',
-    formats: [{ id: 'bo5', label: 'Best of 5', sub: 'First to 3' }, { id: 'bo3', label: 'Best of 3', sub: 'First to 2' }], friendFormat: 'bo5',
+    first: 'bo5', formats: [{ id: 'bo3', label: 'Best of 3', sub: 'First to 2' }, { id: 'bo5', label: 'Best of 5', sub: 'First to 3' }, { id: 'bo7', label: 'Best of 7', sub: 'First to 4' }, { id: 'bo11', label: 'Best of 11', sub: 'First to 6' }], friendFormat: 'bo5',
   },
   blackjack: {
     name: 'Blackjack 21', bots: false,
@@ -241,7 +250,7 @@ const REASONS = {
   'no-moves': 'No moves left', resign: 'Resigned', timeout: 'Time ran out', abandoned: 'Left the match',
   repetition: 'Same position three times', '25-move-rule': '25 king moves without a capture',
   '16-move-rule': 'Endgame move limit', '5-move-rule': 'Endgame move limit', aborted: 'No first move was made',
-  points: 'Most points wins',
+  points: 'Most points wins', 'crossword-full': 'Crossword finished: most points wins',
   checkup: 'Check up! Last card played', 'market-finished': 'Market finished: lowest card count wins',
   jackpot: 'Jackpot!', 'most-points': 'Time up: most points wins',
   found: 'Found the number', 'both-found': 'Both found it in the same number of turns', turns: 'Turn limit reached',
@@ -394,7 +403,9 @@ function onMessage(msg) {
       app.user = msg.user;
       app.ratings = msg.ratings;
       app.config = msg.config || {};
+      app.played = msg.played || [];
       renderMe();
+      if (app.screen === 'home') renderHome();
       send({ type: 'tourneys' });
       // the server lost our match (restart): it was cancelled and any stakes refunded
       if (app.game?.mode === 'online' && !app.game.ended && msg.activeMatch !== app.game.id) {
@@ -430,6 +441,8 @@ function onMessage(msg) {
       if (app.wantRefPage || app.modal === 'referral') { app.wantRefPage = false; renderReferrals(msg); }
       break;
     case 'history': renderHistory(msg); break;
+    case 'played': app.played = msg.played; if (app.screen === 'home') renderHome(); break;
+    case 'gameStats': app.gameStats = msg; if (app.screen === 'gameMenu') renderRivals(); break;
     case 'tourneys': app.tourneys = msg; if (app.screen === 'tourneys') renderTourneys(); if (app.screen === 'home') renderHome(); break;
     case 'tourneyOut': toast(`You're out of the ${gameName(msg.game)} tournament (${msg.round.toLowerCase()}). Well played!`); break;
     case 'tourneyDone': tourneyDone(msg); break;
@@ -605,7 +618,11 @@ function onMessage(msg) {
 }
 
 // ---------- screens ----------
-function show(id) {
+// where each page was scrolled to, so going back lands you on the same spot
+const scrolls = {};
+try { history.scrollRestoration = 'manual'; } catch {}
+function show(id, { back = false } = {}) {
+  if (app.screen && app.screen !== 'play' && app.screen !== id) scrolls[app.screen] = window.scrollY;
   if (id !== 'page' && PAGES.has(app.modal)) { app.modal = null; app.page = null; } // left a full page
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('hidden', s.id !== id);
   app.screen = id;
@@ -621,7 +638,9 @@ function show(id) {
   $('#resumeFloat').classList.toggle('hidden', !live || id === 'play' || id === 'home');
   // the phone's Back button moves around the app instead of leaving it
   if (history.state?.screen !== id) history.pushState({ screen: id }, '');
-  window.scrollTo(0, 0);
+  const y = back ? scrolls[id] || 0 : 0;
+  window.scrollTo(0, y);
+  if (y) requestAnimationFrame(() => { if (app.screen === id) window.scrollTo(0, y); }); // once more when the page has its full height
 }
 
 function renderMe() {
@@ -664,7 +683,7 @@ function renderHero() {
 }
 
 // the cover picture for a game (rendered in 3D, see covers3d.js); games without one keep the drawn poster
-const COVERS = new Set(['draft', 'connect4', 'chess', 'whot', 'jackpot', 'blackjack', 'wordhunt', 'ludo', 'archery', 'pool', 'hoops', 'racing', 'tanks', 'wordduel', 'picture', 'numduel', 'rps', 'blocks', 'bubbles', 'knockout', 'sea']);
+const COVERS = new Set(['draft', 'connect4', 'chess', 'whot', 'jackpot', 'blackjack', 'wordhunt', 'ludo', 'archery', 'pool', 'hoops', 'racing', 'tanks', 'wordduel', 'picture', 'numduel', 'rps', 'blocks', 'bubbles', 'knockout', 'sea', 'crossword']);
 const cover = (id, eager = false) => (COVERS.has(id) ? `<img class="cover" src="/versusx/covers/${id}.jpg" alt="" ${eager ? '' : 'loading="lazy"'} decoding="async">` : poster(id));
 
 function tileHtml(g, { isNew = NEW_GAMES.includes(g.id) } = {}) {
@@ -680,7 +699,7 @@ const TOURNEY_NEED_DEFAULT = 64; // the server says the real number (players onl
 
 // Home: the welcome, four things to do now, what's popular, what's new, and the game types.
 // Kept short on purpose: every game lives on the Games page.
-const NEW_GAMES = ['blocks', 'knockout', 'bubbles', 'sea'];
+const NEW_GAMES = ['crossword', 'knockout', 'blocks', 'sea'];
 function quickActionsHtml() {
   const st = app.stats, offers = st ? Object.values(st.games).reduce((a, g) => a + g.offers, 0) : 0;
   const online = app.tourneys?.online ?? st?.online ?? 0, need = app.tourneys?.need || TOURNEY_NEED_DEFAULT, open = app.tourneys ? app.tourneys.open : online >= need;
@@ -698,16 +717,48 @@ function renderHome() {
   const byPlay = [...live].sort((a, b) => (app.stats?.games?.[b.id]?.playing || 0) - (app.stats?.games?.[a.id]?.playing || 0));
   const fresh = NEW_GAMES.map((id) => live.find((g) => g.id === id)).filter(Boolean);
   const cats = CATS.filter((c) => c.id !== 'all' && GAME_LIST.some((g) => g.cat === c.id && g.live));
-  $('#homeBody').innerHTML = `
+  // yours first: what you played last, and what you play most
+  const played = (app.played || []).map((p) => ({ ...p, g: live.find((x) => x.id === p.game) })).filter((p) => p.g);
+  const most = [...played].sort((a, b) => b.n - a.n || b.last - a.last);
+  const mini = (p, line) => `<button class="mini" data-game="${p.g.id}" aria-label="${esc(p.g.name)}">${cover(p.g.id)}<span><b>${esc(p.g.name)}</b><small>${line}</small></span></button>`;
+  const row = (key, title, list, line) => `<div class="rowHead"><h3>${title}</h3></div><div class="minis" data-railkey="${key}">${list.slice(0, 8).map((p) => mini(p, line(p))).join('')}</div>`;
+  const yours = !played.length ? '' : `${row('recent', '🕘 Recently played', played, (p) => agoShort(p.last))}${most.length > 1 ? row('most', '⭐ Your most played', most, (p) => many(p.n, 'game', 'games')) : ''}`;
+  setHome(`
+    ${yours}
     ${quickActionsHtml()}
     <div class="rowHead"><h3>🔥 Popular now</h3><button class="more" data-nav="games">All ${live.length} games ›</button></div>
     <div class="rail"><button class="railBtn prev" data-rail="-1" aria-label="Back">‹</button>
-      <div class="tiles" id="popRail">${byPlay.slice(0, 10).map(tileHtml).join('')}</div>
+      <div class="tiles" id="popRail" data-railkey="pop">${byPlay.slice(0, 10).map(tileHtml).join('')}</div>
       <button class="railBtn next" data-rail="1" aria-label="More">›</button></div>
     <div class="rowHead"><h3>✨ New games</h3></div>
     <div class="tiles grid newRail">${fresh.map((g) => tileHtml(g, { isNew: true })).join('')}</div>
     <div class="rowHead"><h3>Browse by type</h3></div>
-    <div class="catChips">${cats.map((c) => `<button data-cat="${c.id}"><span>${c.icon}</span>${esc(c.name)}<small>${GAME_LIST.filter((g) => g.cat === c.id && g.live).length}</small></button>`).join('')}</div>`;
+    <div class="catChips">${cats.map((c) => `<button data-cat="${c.id}"><span>${c.icon}</span>${esc(c.name)}<small>${GAME_LIST.filter((g) => g.cat === c.id && g.live).length}</small></button>`).join('')}</div>`);
+}
+// the numbers on the page change all the time: redraw only when something did, and keep every row where it was slid to
+function setHome(html) {
+  const el = $('#homeBody');
+  if (el._h === html) return;
+  el._h = html;
+  const at = Object.fromEntries([...el.querySelectorAll('[data-railkey]')].map((r) => [r.dataset.railkey, r.scrollLeft]));
+  el.innerHTML = html;
+  for (const r of el.querySelectorAll('[data-railkey]')) if (at[r.dataset.railkey]) r.scrollTo({ left: at[r.dataset.railkey], behavior: 'instant' });
+}
+function agoShort(t) {
+  const m = Math.floor((Date.now() - t) / 60_000);
+  return m < 2 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : m < 2880 ? 'Yesterday' : m < 43_200 ? `${Math.floor(m / 1440)} days ago` : new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+// a game's page: your record in it, and against each person (or the computer) you've met there
+function renderRivals() {
+  const s = app.gameStats, el = $('#rivals');
+  const n = s ? s.me.win + s.me.loss + s.me.draw : 0;
+  el.classList.toggle('hidden', !n || s.game !== app.menuGame);
+  if (!n) return;
+  el.innerHTML = `<div class="rowHead"><h3>You at ${esc(meta(s.game).name)}</h3><b class="rvAll">${s.me.win}W ${s.me.loss}L${s.me.draw ? ` ${s.me.draw}D` : ''}</b></div>
+    ${s.rivals.map((r) => { const t = r.win + r.loss + r.draw; people.set(r.id, { ...people.get(r.id), ...r }); return `<button class="rv" data-hist="${r.id}">${avatarHtml(r, 34)}<span class="rvName"><b>${esc(r.name)}</b>
+      <i class="rvBar"><u class="w" style="flex:${r.win}"></u><u class="d" style="flex:${r.draw}"></u><u class="l" style="flex:${r.loss}"></u></i></span>
+      <span class="rvNum"><b>${r.win}–${r.loss}</b><small>${r.draw ? `${r.draw} drawn` : many(t, 'game', 'games')}</small></span></button>`; }).join('')}`;
 }
 
 // a sliding row: one step = most of a screen of tiles; past the end it goes back to the start
@@ -832,15 +883,15 @@ function renderMenu() {
   $('#stakeNote').textContent = app.stake
     ? `Everyone at the table puts in ${vxWhole(app.stake)}. Winner takes the pot minus the ${rakePct()}% fee. Draws are refunded.`
     : 'Free ranked game: wins move your rating.';
-  if (!m.formats.some((f) => f.id === app.rankTc)) app.rankTc = m.formats[0].id;
+  if (!m.formats.some((f) => f.id === app.rankTc)) app.rankTc = m.first || m.formats[0].id;
   $('#tcs').innerHTML = fmtPicker(app.menuGame, app.rankTc, 'rtc', true);
   $('#findBtn').textContent = app.stake ? `Find opponent · ${vxWhole(app.stake)}` : 'Find opponent';
-  if (!m.formats.some((f) => f.id === app.botTc)) app.botTc = m.formats[0].id;
+  if (!m.formats.some((f) => f.id === app.botTc)) app.botTc = m.first || m.formats[0].id;
   $('#botTc').innerHTML = fmtPicker(app.menuGame, app.botTc, 'btc');
   markLevel();
   if (!m.formats.some((f) => f.id === app.friendTc)) app.friendTc = m.friendFormat;
   $('#friendTc').innerHTML = fmtPicker(app.menuGame, app.friendTc, 'ftc');
-  if (!m.formats.some((f) => f.id === app.offerTc)) app.offerTc = m.formats[0].id;
+  if (!m.formats.some((f) => f.id === app.offerTc)) app.offerTc = m.first || m.formats[0].id;
   $('#offerTc').innerHTML = fmtPicker(app.menuGame, app.offerTc, 'otc');
   $('#offerAmount').min = w?.minStake || 10;
   if (w?.maxStake != null) $('#offerAmount').max = Math.min(w.maxStake, Math.floor(tokens(w.balance)));
@@ -884,39 +935,43 @@ function renderTourneys() {
   const mine = T.list.find((t) => t.mine && (t.status !== 'done' || Date.now() - t.created < 15 * 60_000));
   const others = T.list.filter((t) => t !== mine && !t.practice);
   const pct = Math.min(100, Math.round((T.online / T.need) * 100));
+  const boss = !!T.admin, maxP = T.practiceMax || 8, sizes = (T.sizes || [4, 8]).filter((n) => boss || n <= maxP);
+  if (!sizes.includes(app.tSize)) app.tSize = sizes[0];
   const chip = (attr, val, label, on) => `<button data-${attr}="${val}" class="${on ? 'on' : ''}">${label}</button>`;
   $('#tourneyPage').innerHTML = `
     <div class="tHero"><div class="tTrophy">🏆</div><div><h1>Tournaments</h1>
       <p class="muted">Knockout brackets of 1v1 matches in one game. Win to go through. The top 1, 2 or 3 share the pot, depending on how many play.</p>
       <div class="fBar big"><i style="width:${pct}%"></i></div>
-      <small class="${T.open ? 'ok' : 'muted'}">${T.open ? `Open now: ${T.online} player${T.online === 1 ? '' : 's'} online` : `Real tournaments open at ${T.need} players online (${T.online} now). Practice tournaments are always on.`}</small></div></div>
+      <small class="${T.open ? 'ok' : 'muted'}">${T.open ? `Open now: ${T.online} player${T.online === 1 ? '' : 's'} online` : `Real tournaments run once ${T.need} players are online (${T.online} now). Practice tournaments are always on.`}</small></div></div>
     ${mine ? `<div class="card tMine"><div class="rowHead"><h3>${mine.practice ? 'Your practice tournament' : 'Your tournament'} · ${esc(gameName(mine.game))}</h3>
         ${mine.status === 'open' ? '<button class="btn small ghost" data-act="tourneyLeave">Leave</button>' : ''}</div>
       <p class="muted">${mine.status === 'open' ? `Waiting for players: ${mine.filled} of ${mine.size}. It starts as soon as it's full.` : mine.status === 'done' ? 'Finished.' : mine.out ? "You're out, but you can follow the rest." : 'You are in. Your next match starts on its own.'} ${esc(prizeText(mine))}</p>
       ${mine.status === 'open' ? `<div class="fBar"><i style="width:${(mine.filled / mine.size) * 100}%"></i></div>` : bracketHtml(mine)}</div>` : ''}
     <div class="tCols">
-      <div class="card"><h3>Open a tournament</h3>
+      <div class="card"><h3>${boss ? 'Open a tournament' : 'Practice tournament'}</h3>
+        ${boss ? '' : '<p class="muted">You against computer players, free. Real tournaments are opened by CantBeatMe: join them as they appear.</p>'}
         <label class="fieldLabel" for="tGameSel">Game</label><select class="selectBox" id="tGameSel">${games.map((id) => `<option value="${id}" ${id === app.tGame ? 'selected' : ''}>${esc(gameName(id))}</option>`).join('')}</select>
-        <label class="fieldLabel">Players</label><div class="chipsRow">${(T.sizes || [4, 8]).map((n) => chip('tsize', n, `${n}`, n === app.tSize)).join('')}</div>
-        <label class="fieldLabel">Entry</label><div class="chipsRow">${TOURNEY_ENTRIES.map((n) => chip('tentry', n, n ? vxWhole(n) : 'Free', n === app.tEntry)).join('')}</div>
+        <label class="fieldLabel">Players</label><div class="chipsRow">${sizes.map((n) => chip('tsize', n, `${n}`, n === app.tSize)).join('')}</div>
+        ${boss ? `<label class="fieldLabel">Entry</label><div class="chipsRow">${TOURNEY_ENTRIES.map((n) => chip('tentry', n, n ? vxWhole(n) : 'Free', n === app.tEntry)).join('')}</div>
         <p class="muted small">${app.tEntry ? `Pot ${vxWhole(app.tEntry * app.tSize)}. ${splitText(prizesFor(app.tSize))}, after the ${rakePct()}% fee.${prizesFor(app.tSize).length > 2 ? ' The semi-final losers play for third.' : ''} Leave before it starts and your entry comes back.` : 'Free: no money, just the title and your rating.'}${app.tSize & (app.tSize - 1) ? ' Some players get a bye into round 2.' : ''}</p>
-        <button class="btn big" data-act="tourneyCreate" ${T.open && !(mine && !mine.out && mine.status !== 'done') ? '' : 'disabled'}>${T.open ? 'Open tournament' : `Opens at ${T.need} online`}</button>
-        <div class="tPractice"><label class="fieldLabel">Or practice: you against computers, free</label>
+        <label class="fieldLabel">Are you playing?</label><div class="chipsRow">${chip('tplay', 1, 'Yes, seat me', app.tPlay !== false)}${chip('tplay', 0, 'No, just host', app.tPlay === false)}</div>
+        <button class="btn big" data-act="tourneyCreate" ${T.open && (app.tPlay === false || !(mine && !mine.out && mine.status !== 'done')) ? '' : 'disabled'}>${T.open ? 'Open tournament' : `Opens at ${T.need} online`}</button>` : ''}
+        <div class="${boss ? 'tPractice' : 'tSolo'}"><label class="fieldLabel">${boss ? 'Or practice: you against computers, free' : 'Level'}</label>
           <div class="chipsRow">${['easy', 'medium', 'hard'].map((l) => chip('tlevel', l, l[0].toUpperCase() + l.slice(1), l === app.tLevel)).join('')}</div>
-          <button class="btn ghost" data-act="tourneyPractice" ${(mine && !mine.out && mine.status !== 'done') || app.tSize > (T.practiceMax || 8) ? 'disabled' : ''}>${app.tSize > (T.practiceMax || 8) ? `Practice: up to ${T.practiceMax || 8} players` : `Practice tournament (${app.tSize} players)`}</button></div></div>
+          <button class="btn ${boss ? 'ghost' : 'big'}" data-act="tourneyPractice" ${(mine && !mine.out && mine.status !== 'done') || app.tSize > (T.practiceMax || 8) ? 'disabled' : ''}>${app.tSize > (T.practiceMax || 8) ? `Practice: up to ${T.practiceMax || 8} players` : `Practice tournament (${app.tSize} players)`}</button></div></div>
       <div class="card"><h3>Join one</h3>
         ${others.length ? others.map((t) => `<div class="tRow">${cover(t.game)}<div><b>${esc(gameName(t.game))} · ${t.size} players</b>
           <small>${t.entry ? `Entry ${vxWhole(t.entry)}` : 'Free'} · ${esc(prizeText(t))}</small>
           <div class="fBar"><i style="width:${(t.filled / t.size) * 100}%"></i></div><small>${t.status === 'open' ? `${t.filled} of ${t.size} in · by ${esc(t.creator)}` : t.status === 'running' ? 'Playing now' : `Won by ${esc(t.players.find((p) => p.id === t.champion)?.name || '')}`}</small></div>
-          ${t.status === 'open' ? `<button class="btn small" data-tjoin="${t.id}" ${mine ? 'disabled' : ''}>Join</button>` : ''}</div>`).join('')
-          : `<p class="empty">${T.open ? 'No open tournaments yet. Open one and invite friends.' : 'None yet. They open when enough players are online.'}</p>`}
+          ${t.status === 'open' ? `<button class="btn small" data-tjoin="${t.id}" ${mine ? 'disabled' : ''}>Join</button>${boss ? `<button class="btn small ghost" data-tcancel="${t.id}">Cancel</button>` : ''}` : ''}</div>`).join('')
+          : `<p class="empty">${T.open ? (boss ? 'No open tournaments yet. Open one and invite players.' : 'No open tournaments right now. New ones show up here.') : 'None yet. They open when enough players are online.'}</p>`}
         ${T.recent.length ? `<h4>Recent champions</h4>${T.recent.map((r) => `<div class="item"><span>🏆 ${esc(r.winner || 'Computer')}</span><span class="muted">${esc(gameName(r.game))} · ${r.size} players</span><b>${r.entry ? vxWhole(r.pot) : 'Free'}</b></div>`).join('')}` : ''}
       </div></div>`;
 }
 
 function tourneyCreate(practice) {
-  if (!practice && app.tEntry && !app.wallet?.signedIn) return openSignIn(() => tourneyCreate(false), 'register');
-  send({ type: 'tourneyCreate', game: app.tGame, size: app.tSize, entry: practice ? 0 : app.tEntry, practice, level: app.tLevel });
+  if (!practice && app.tEntry && app.tPlay !== false && !app.wallet?.signedIn) return openSignIn(() => tourneyCreate(false), 'register');
+  send({ type: 'tourneyCreate', game: app.tGame, size: app.tSize, entry: practice ? 0 : app.tEntry, practice, level: app.tLevel, join: app.tPlay !== false });
 }
 
 function tourneyDone(msg) {
@@ -998,7 +1053,7 @@ function confirmBet({ units, game, tc, kind }, onYes) {
 // the chosen practice level stays lit until Start
 // how fast the computer answers, in games where you take turns (kept on this device; can be changed mid-game)
 const SPEEDS = { slow: ['🐢', 'Slow'], normal: ['🙂', 'Normal'], fast: ['⚡', 'Fast'] };
-const NO_SPEED = new Set(['wordhunt', 'hoops', 'picture', 'blocks', 'bubbles', 'knockout', 'racing']); // both play at once: the level sets the pace
+const NO_SPEED = new Set(['wordhunt', 'hoops', 'picture', 'blocks', 'bubbles', 'knockout', 'racing', 'crossword']); // both play at once: the level sets the pace
 const botSpeed = () => { try { const s = localStorage.getItem('vx.botSpeed'); return SPEEDS[s] ? s : 'normal'; } catch { return 'normal'; } };
 function setBotSpeed(s) {
   try { localStorage.setItem('vx.botSpeed', s); } catch {}
@@ -1060,7 +1115,8 @@ function acceptOffer(id) {
   confirmBet({ units: o.amount, game: o.game, tc: o.tc, kind: 'accept' }, () => send({ type: 'acceptOffer', offerId: id }));
 }
 
-function openMenu(game) {
+function openMenu(game, back = false) {
+  if (['home', 'games', 'tourneys'].includes(app.screen)) app.menuFrom = app.screen; // the back button returns there
   app.howtoFor = null; // fresh how-to slides on each visit
   app.slidePaused = false;
   if (app.menuGame !== game) { app.mode = 'ranked'; app.info = 'how'; }
@@ -1071,7 +1127,9 @@ function openMenu(game) {
     $('#challengeBtn').textContent = 'Create link';
   }
   renderMenu();
-  show('gameMenu');
+  if (app.gameStats?.game !== game) { app.gameStats = null; renderRivals(); }
+  show('gameMenu', { back });
+  send({ type: 'gameStats', game });
   if (game === 'racing') preloadRacing();
   send({ type: 'lobby', game }); // open bets for this game, kept up to date while the menu is open
   send({ type: 'leaderboard', game, inline: true });
@@ -1158,7 +1216,7 @@ function onMatch(msg) {
   app.game = {
     mode: 'online', game: msg.game, id: msg.id, you: msg.you, sides: msg.sides, players: msg.players, rated: msg.rated, tc: msg.tc, stake: msg.stake, practice: !!msg.practice, speed: msg.speed || 'normal', tourney: msg.tourney || null,
     state: msg.state, clock: msg.clock, clockAt: performance.now(), online: msg.online,
-    ended: false, sel: null, via: [], pending: null,
+    ended: false, sel: null, via: [], pending: null, extra: msg.extra || null, h2h: msg.h2h || null,
   };
   app.game.moveList = ['draft', 'connect4', 'chess'].includes(msg.game) ? [...(msg.moves || [])] : [];
   app.game.chat = msg.chat || [];
@@ -1184,6 +1242,33 @@ function onMatch(msg) {
   render();
   if (fresh) sound('end');
   if (fresh && msg.game === 'ludo') toast(msg.state.safeStart === false ? '⚔️ Start squares are NOT safe this game' : '🛡️ Start squares are safe this game');
+  if (fresh && msg.game === 'whot') toast(fivePlain(app.game) ? '5 is a plain card this game' : '5 is Pick three this game');
+  if (fresh) showVersus(app.game);
+}
+
+// You against them, when a game opens: who has won how many of your games so far. It never blocks the table.
+const h2hText = (r) => `${r.win}–${r.loss}${r.draw ? ` · ${r.draw} drawn` : ''}`;
+function showVersus(g) {
+  const el = $('#versus'), o = opponents(g)[0], h = g.h2h;
+  clearTimeout(showVersus.t);
+  el.classList.add('hidden');
+  if (!h || g.mode !== 'online' || opponents(g).length !== 1 || g.state.ply > 1) return;
+  const n = (r) => r.win + r.loss + r.draw;
+  if (g.practice && !n(h.game)) return; // a first practice game needs no introduction
+  el.innerHTML = `<div class="vsSide">${avatarHtml(app.user || {}, 46)}<b>You</b></div>
+    <div class="vsMid">${n(h.game) ? `<strong>${h.game.win}<i>–</i>${h.game.loss}</strong><small>${esc(meta(g.game).name)}${h.game.draw ? ` · ${h.game.draw} drawn` : ''}</small>` : `<strong>VS</strong><small>${n(h.all) ? `First ${esc(meta(g.game).name)} game` : 'First meeting'}</small>`}
+      ${!g.practice && n(h.all) > n(h.game) ? `<small>All games ${h2hText(h.all)}</small>` : ''}</div>
+    <div class="vsSide">${avatarHtml(g.players[o] || {}, 46)}<b>${esc(nameOf(g, o))}</b></div>`;
+  el.classList.remove('hidden', 'out');
+  showVersus.t = setTimeout(() => { el.classList.add('out'); showVersus.t = setTimeout(() => el.classList.add('hidden'), 350); }, 2300);
+}
+// the running count, with the game just finished added in
+function h2hAfter(g) {
+  if (!g.h2h || g.result?.reason === 'aborted' || g.mode !== 'online') return '';
+  const { outcome } = resultInfo(), r = { ...g.h2h.game };
+  if (r[outcome] == null) return '';
+  r[outcome]++;
+  return `<p class="h2hLine">You vs ${esc(nameOf(g, opponents(g)[0]))} at ${esc(meta(g.game).name)}: <b>${h2hText(r)}</b></p>`;
 }
 
 // 3D from the first frame: a game opens in its 3D look straight away ("Loading 3D…" in the stage while the
@@ -1390,7 +1475,10 @@ function onEnd(msg) {
   send({ type: 'profile' });
   // Let the last move play out on the board, call "Game over", then show the final results and the winner.
   // (Blackjack first shows the last round's hands face up.)
-  const settle = { blackjack: 3200, ludo: 2400, rps: 2900, picture: 2500, wordduel: 2300, numduel: 2300 }[g.game] || (ARCADE.has(g.game) ? arcadeSettle(g) : 1600); // see how it ended first
+  const settle = { blackjack: 3200, ludo: 2400, rps: 2900, picture: 2500, wordduel: 2300, numduel: 2300, crossword: 2300 }[g.game] || (ARCADE.has(g.game) ? arcadeSettle(g) : 1600); // see how it ended first
+  const t0 = Date.now();
+  (function wait() { // (Knockout: until the last launch, and its slow motion, have been shown)
+  if (app.game === g && app.screen === 'play' && arcadeBusy(g) && !document.hidden && Date.now() - t0 < 30_000) return setTimeout(wait, 150);
   setTimeout(() => {
     if (app.game !== g || app.screen !== 'play') return; // they already left
     if (g.result.reason !== 'aborted') { callout('Game over'); sound('end'); }
@@ -1403,6 +1491,7 @@ function onEnd(msg) {
     if (!app.modal) renderResult();
     setTimeout(() => sound(outcome === 'win' ? 'win' : outcome === 'loss' ? 'lose' : 'end'), 1500);
   }, settle + (g.result.reason === 'aborted' ? 0 : 1500));
+  })();
 }
 
 // ---------- board ----------
@@ -1596,7 +1685,7 @@ function renderFeed() {
   } else if (g.game === 'whot') {
     const lines = [...g.state.log].reverse().map((e) => `<div class="line">${esc(logLine(e, g))}</div>`);
     el.innerHTML = `<h4>Table</h4>${lines.join('') || '<p class="empty">First card is down. Match the shape or the number.</p>'}
-      <h4 style="margin-top:10px">Specials</h4><p class="empty">1 Hold on · 8 Suspension · 2 Pick two · 5 Pick three · 14 General market · 20 Whot</p>`;
+      <h4 style="margin-top:10px">Specials</h4><p class="empty">1 Hold on · 8 Suspension · 2 Pick two · ${fivePlain(g) ? '5 is a plain card' : '5 Pick three'} · 14 General market · 20 Whot</p>`;
   } else if (g.game === 'connect4') {
     const col = (m) => 'abcdefg'[m.col];
     const rows = [];
@@ -1774,6 +1863,7 @@ function whotCard(card, { can = false, big = false } = {}) {
     <span class="n tl">${n}</span>${face}<span class="n br">${n}</span></${tag}>`;
 }
 
+const fivePlain = (g) => g?.state?.rules?.five === false; // house rule: 5 is a plain card
 const SPECIAL = { 1: 'Hold on', 8: 'Suspension', 2: 'Pick two', 5: 'Pick three', 14: 'General market' };
 function logLine(e, g) {
   const who = e.side === g.you ? 'You' : (g.sides || []).length > 2 ? nameOf(g, e.side) : 'They';
@@ -1781,7 +1871,7 @@ function logLine(e, g) {
   if (e.action === 'picked') return `${who} picked ${e.count}`;
   if (e.action === 'block') return `${who} blocked it with ${cardName(e.card)}`;
   const n = Number(e.card.split(':')[1]);
-  const extra = e.shape ? ` and asked for ${SHAPE_NAME[e.shape]}` : SPECIAL[n] ? ` · ${SPECIAL[n]}!` : '';
+  const extra = e.shape ? ` and asked for ${SHAPE_NAME[e.shape]}` : SPECIAL[n] && !(n === 5 && fivePlain(g)) ? ` · ${SPECIAL[n]}!` : '';
   return `${who} played ${cardName(e.card)}${extra}`;
 }
 
@@ -1798,7 +1888,7 @@ function whotCallouts(g, st) {
     if (n === 20) callout(`Whot! ${SHAPE_NAME[e.shape] || ''}`, `Whot! ${e.side === g.you ? 'I need' : 'They need'} ${SHAPE_NAME[e.shape] || ''}`);
     else if (n === 1) callout('Hold on!');
     else if (n === 2) callout('Pick two!');
-    else if (n === 5) callout('Pick three!');
+    else if (n === 5 && !fivePlain(g)) callout('Pick three!');
     else if (n === 8) callout('Suspension!');
     else if (n === 14) callout('General market!');
     else sound('card');
@@ -1840,7 +1930,7 @@ function renderWhot() {
   const last = st.log[st.log.length - 1];
   let info = last ? esc(logLine(last, g)) : '';
   if (myGo && st.penalty) info = `${playable.size ? `<span class="warn">Block with a ${st.penalty.number}, or</span> ` : ''}<button class="btn wGo" data-whot="market">Pick up ${st.penalty.count}</button>`;
-  else if (myGo && st.hand.length === 1 && !playable.size && st.hand.some((c) => /^whot|:(1|2|5|8|14)$/.test(c))) info = '<span class="warn">You can’t finish on an action card</span> <button class="btn wGo" data-whot="market">Go to market</button>';
+  else if (myGo && st.hand.length === 1 && !playable.size && st.hand.some((c) => (fivePlain(g) ? /^whot|:(1|2|8|14)$/ : /^whot|:(1|2|5|8|14)$/).test(c))) info = '<span class="warn">You can’t finish on an action card</span> <button class="btn wGo" data-whot="market">Go to market</button>';
   else if (myGo && st.request) info = `<span class="warn">Play a ${SHAPE_NAME[st.request]} or a Whot</span>`;
   else if (myGo && !playable.size) info = '<button class="btn wGo" data-whot="market">No match: go to market</button>';
   $('#wInfo').innerHTML = info;
@@ -2106,7 +2196,7 @@ function renderBars() {
     : g.game === 'pool' ? (g.state.groups ? (g.state.groups[side] === 'solids' ? 'Solids' : 'Stripes') : 'Open table')
     : g.game === 'tanks' ? `${(g.shown?.hp || g.state.hp)[side]} health`
     : g.game === 'racing' ? racingDetail(g, side)
-    : ['wordhunt', 'archery', 'hoops', 'wordduel', 'picture'].includes(g.game) ? `${g.state.scores[side]} pts`
+    : ['wordhunt', 'archery', 'hoops', 'wordduel', 'picture', 'crossword'].includes(g.game) ? `${g.state.scores[side]} pts`
     : ARCADE.has(g.game) ? arcadeDetail(g, side)
     : g.game === 'rps' ? `Best of ${g.state.target * 2 - 1}`
     : g.game === 'numduel' ? (g.state.phase === 'pick' ? (g.state.hidden[side] ? 'Number hidden' : 'Hiding a number…') : many(g.state.guesses[side].filter((x) => x.n != null).length, 'guess', 'guesses'))
@@ -2215,7 +2305,7 @@ function openModal(name, html, cls = '') {
 function closeModal() {
   app.linking = false;
   // closing a full page goes back to where you were; closing a pop-up over a page returns to the page
-  if (app.screen === 'page' && PAGES.has(app.modal)) { app.modal = null; app.page = null; return show(app.pageFrom && app.pageFrom !== 'page' ? app.pageFrom : 'home'); }
+  if (app.screen === 'page' && PAGES.has(app.modal)) { app.modal = null; app.page = null; return show(app.pageFrom && app.pageFrom !== 'page' ? app.pageFrom : 'home', { back: true }); }
   app.modal = app.screen === 'page' ? app.page : null;
   $('#modal').classList.add('hidden');
   markNav(app.screen === 'home' ? 'home' : '');
@@ -2254,6 +2344,7 @@ function finalResults(g) {
     case 'blocks': case 'bubbles': case 'knockout': case 'sea': return arcadeRows(g, row);
     case 'wordduel': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.done.filter((d) => d.by === s).length} of ${st.total} words`));
     case 'picture': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.past.filter((p) => p.by === s).length} of ${st.rounds} pictures`));
+    case 'crossword': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.words.filter((w) => w.by === s).length} of ${st.words.length} words${st.wrong[s] ? ` · ${st.wrong[s]} wrong` : ''}`));
     case 'rps': return seats.map((s) => row(s, `${st.wins[s]} won`, st.history.map((h) => ({ rock: '✊', paper: '✋', scissors: '✌️' })[h.picks[s]]).join(' ')));
     case 'numduel': return seats.map((s) => row(s, many(st.guesses[s].filter((x) => x.n != null).length, 'guess', 'guesses'), s === g.you ? `Your number: ${st.mine}` : `Their number: ${st.theirs ?? '?'}`));
     case 'pool': return seats.map((s) => {
@@ -2326,10 +2417,12 @@ function renderResult() {
       ${moneyHtml}
       ${ratingHtml}
     </div>
+    ${h2hAfter(g)}
     ${followHtml(g)}
     <div class="resultGrid ${staged ? 'staged' : ''}" style="animation-delay:${winAt + 0.3}s">
       ${g.tourney ? '<button class="btn" data-act="bracket">🏆 Tournament bracket</button>' : `${rematchButton(g)}
       <button class="btn ghost" data-act="newOpponent">${g.practice ? 'Play a real person' : 'New opponent'}</button>`}
+      ${g.game === 'knockout' && g.arc?.film?.length && arcadeView('knockout') ? '<button class="btn ghost" data-act="slowmo">🎬 Watch in slow motion</button>' : ''}
       ${outcome !== 'aborted' ? '<button class="btn wa" data-act="shareResult">Share result</button>' : ''}
       <div class="resLinks"><button data-act="rankings">Rankings</button><button data-act="close">See the ${['draft', 'connect4', 'chess', 'ludo'].includes(g.game) ? 'board' : 'table'}</button><button data-act="exit">Exit</button></div>
     </div>`, outcome === 'win' ? 'winSheet' : outcome === 'loss' ? 'lossSheet' : '');
@@ -2603,11 +2696,18 @@ function personRow(u, { following = false, alerts = false, friend = false } = {}
 function renderHistory(msg) {
   const w = msg.with, rec = msg.record;
   const day = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  // how it ended, in numbers: "3–0 bears left"
+  const score = (m) => {
+    if (!m.score) return '';
+    const unit = { knockout: 'bears left', sea: 'ships afloat', tanks: 'health', ludo: 'home' }[m.game] || m.score.unit;
+    return `<span class="hScore"><b>${m.score.you}${m.score.them.map((n) => `<i>–</i>${n}`).join('')}</b> ${esc(unit)}</span>`;
+  };
   const rows = msg.matches.map((m) => `
-    <button class="item tapRow" ${m.replay ? `data-replay="${esc(m.id)}"` : 'disabled'}>
-      <span class="${m.outcome}">${m.outcome.toUpperCase()}</span>
-      <span>${icon(m.game, 18)} ${esc(meta(m.game).name)}${w ? '' : ` vs ${esc(m.opponents.map((o) => o.name).join(', ') || '?')}`}<small class="muted"> · ${esc(fmtName(m.game, m.tc))}${m.stake ? ` · ${esc(vxWhole(m.stake / 1e6))}` : ''}</small></span>
-      <span class="muted">${esc(day(m.ended))} ${m.replay ? '▶' : ''}</span>
+    <button class="hRow ${m.outcome}" ${m.replay ? `data-replay="${esc(m.id)}"` : 'disabled'}>
+      <span class="hRes">${{ win: 'Won', loss: 'Lost', draw: 'Draw' }[m.outcome] || ''}</span>
+      <span class="hMain"><b>${icon(m.game, 18)}<span>${esc(meta(m.game).name)}</span></b>${score(m)}
+        <small>${w ? '' : `vs ${esc(m.opponents.map((o) => o.name).join(', ') || '?')} · `}${esc(fmtName(m.game, m.tc))}${m.stake ? ` · ${esc(vxWhole(m.stake / 1e6))}` : ''}</small></span>
+      <span class="hWhen">${esc(day(m.ended))}${m.replay ? '<i>▶</i>' : ''}</span>
     </button>`).join('');
   openModal('history', `
     ${w ? `<div class="h2hHead">${avatarHtml(app.user || {}, 44)}<div class="h2hScore"><b>${rec.win}</b><span>–</span><b>${rec.loss}</b>${rec.draw ? `<small>${rec.draw} drawn</small>` : ''}</div>${avatarHtml(w, 44)}</div>
@@ -2647,6 +2747,7 @@ function replayGo(i) {
   g.state = views[i];
   // games with a move list rebuild it up to this move
   if (['draft', 'connect4', 'chess'].includes(g.game)) g.moveList = views.slice(1, i + 1).map((v) => v.lastMove).filter(Boolean);
+  if (!step && g.game === 'knockout') { g.arc = null; g.shown = null; }
   if (!step) { g.ludoPly = null; g.poolPly = null; g.chessShown = null; g.dropShown = null; } // jumps don't animate
   render();
   const r = g.replay.result, last = i === views.length - 1;
@@ -2666,7 +2767,7 @@ function replayAction(a) {
     if (replay.timer) return replayStop();
     if (g.replay.i >= g.replay.views.length - 1) replayGo(0);
     $('#rpPlay').textContent = '⏸ Pause';
-    replay.timer = setInterval(() => replayGo(app.game.replay.i + 1), ['pool', 'tanks', 'ludo', 'hoops', 'archery'].includes(g.game) ? 2600 : 1100);
+    replay.timer = setInterval(() => { if (!arcadeBusy(app.game)) replayGo(app.game.replay.i + 1); }, ['pool', 'tanks', 'ludo', 'hoops', 'archery'].includes(g.game) ? 2600 : 1100);
     return;
   }
   replayStop();
@@ -2830,7 +2931,7 @@ function renderAuth() {
     <h2>${link ? 'Add a way to sign in' : reg ? 'Create your account' : 'Welcome back'}</h2>
     <p class="muted">${link ? 'A backup, so you never get locked out of your account and wallet.' : reg ? 'Your games, rating and wallet follow you to any phone or PC. Pick any way below.' : 'Sign in the same way you signed up.'}</p>
     <div class="authAlt">
-      ${showGoogle ? '<div id="gsiBtn" class="gsi"></div>' : ''}
+      ${showGoogle ? '<div class="gsi" id="gsiBox"><div id="gsiBtn"></div></div>' : ''}
       ${showWallet ? `<button class="altBtn" data-act="walletLogin">${WALLET_ICON} ${link ? 'Add' : 'Continue with'} a Solana wallet</button>` : ''}
     </div>
     ${showGoogle ? '<button class="link small" data-act="googleRedirect">Google button not responding? Use Google in this window</button>' : ''}
@@ -2853,7 +2954,15 @@ function renderAuth() {
     });
     const el = $('#gsiBtn');
     if (el) google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', shape: 'pill', text: reg ? 'signup_with' : 'continue_with', width: Math.max(200, Math.min(320, el.clientWidth || 280, innerWidth - 90)) });
+    // Google draws a stand-in first and its real button on top a moment later: show ours until the real one is ready
+    const box = $('#gsiBox'), t0 = Date.now();
+    const look = setInterval(() => {
+      const f = el?.querySelector('iframe');
+      if (!box?.isConnected || (f && f.offsetHeight > 20 && Date.now() - t0 > 900) || Date.now() - t0 > 2200) { clearInterval(look); box?.classList.add('ready'); }
+    }, 120);
   });
+  // Google can't be reached at all: take its place away, the other ways are right below
+  setTimeout(() => { const b = $('#gsiBox'); if (b && !window.google?.accounts?.id) b.remove(); }, 7000);
 }
 
 function authError(text) {
@@ -3210,7 +3319,7 @@ function drawCard() {
     });
     return c;
   }
-  if (['wordduel', 'picture', 'blocks', 'bubbles'].includes(g.game)) return bigText(`${g.state.scores[g.you]} : ${g.state.scores[opp1]}`, 'points');
+  if (['wordduel', 'picture', 'blocks', 'bubbles', 'crossword'].includes(g.game)) return bigText(`${g.state.scores[g.you]} : ${g.state.scores[opp1]}`, 'points');
   if (g.game === 'knockout') return bigText(`${g.state.left[g.you]} : ${g.state.left[opp1]}`, 'bears left on the ice');
   if (g.game === 'sea') return bigText(`${g.state.left[g.you].length} : ${g.state.left[opp1].length}`, 'ships afloat');
   if (g.game === 'rps') return bigText(`${g.state.wins[g.you]} : ${g.state.wins[opp1]}`, 'throws won');
@@ -3298,7 +3407,7 @@ function exitGame() {
   if (g?.ended) send({ type: 'rematchNo', matchId: g.id });
   stopVoice();
   closeModal();
-  openMenu(g?.game || app.menuGame);
+  openMenu(g?.game || app.menuGame, true);
 }
 
 // Find someone else for the same game, format and bet.
@@ -3401,22 +3510,55 @@ const whPoints = (len) => (len < 3 ? 0 : len >= 8 ? 2200 + 400 * (len - 8) : { 3
 const wh = { path: null };
 const whTouching = (a, b) => a !== b && Math.abs((a >> 2) - (b >> 2)) <= 1 && Math.abs((a & 3) - (b & 3)) <= 1;
 
+// The page knows which words are on the grid (scrambled, see hash.js), so a swipe is answered the moment you let go.
+// Good words go to the server, which checks them again and keeps the real score; until it has, they wait here.
+function whState(g) {
+  return (g.wh ||= { keys: g.extra?.keys ? new Set(g.extra.keys) : null, sent: [], built: false, seen: g.state.last && `${g.state.last.word}|${g.state.found.length}|${g.state.last.why}` });
+}
+function whSay(ok, word, text) {
+  const w = $('#whWord');
+  w.className = 'whWord';
+  w.textContent = `${word.toUpperCase()}${text}`;
+  void w.offsetWidth;
+  w.className = `whWord ${ok ? 'ok' : 'bad'}`;
+  if (ok) sound('capture'); else { try { navigator.vibrate?.(25); } catch {} }
+}
+function whTry(path) {
+  const g = app.game, W = whState(g), word = path.map((i) => g.state.grid[i]).join('').toLowerCase();
+  if (word.length < 3) return;
+  const go = () => send({ type: 'move', matchId: g.id, move: { action: 'word', path } });
+  if (!W.keys) return go(); // an older server: it answers
+  if (g.state.found.includes(word) || W.sent.includes(word)) return whSay(false, word, ': already found');
+  if (!W.keys.has(wordKey(g.extra.salt, word))) return whSay(false, word, ': not a word');
+  W.sent.push(word);
+  whSay(true, word, ` +${whPoints(word.length)}`);
+  go();
+  whTotals();
+}
+function whTotals() {
+  const g = app.game, st = g.state, W = whState(g);
+  W.sent = g.ended || st.result ? [] : W.sent.filter((w) => !st.found.includes(w));
+  $('#whScore').textContent = `You ${st.scores[g.you] + W.sent.reduce((a, w) => a + whPoints(w.length), 0)}`;
+  const html = [...st.found, ...W.sent].reverse().slice(0, 30).map((w) => `<span>${esc(w.toUpperCase())}</span>`).join('');
+  if (W.html !== html || !W.built) { W.html = html; $('#whFound').innerHTML = html; }
+}
+
 function renderWH() {
-  const g = app.game, st = g.state, opp = opponents(g)[0];
+  const g = app.game, st = g.state, opp = opponents(g)[0], W = whState(g);
   renderBars();
-  $('#whScore').textContent = `You ${st.scores[g.you]}`;
+  whTotals();
   $('#whOpp').textContent = opponents(g).length > 1
     ? opponents(g).map((x) => `${nameOf(g, x)} ${st.scores[x]}`).join(' · ')
     : `${nameOf(g, opp)} ${st.scores[opp]} · ${st.counts[opp]} words`;
-  $('#whGrid').innerHTML = st.grid.map((l, i) => `<div class="whTile" data-wh="${i}">${l === 'QU' ? 'Qu' : l}</div>`).join('');
-  $('#whFound').innerHTML = [...st.found].reverse().slice(0, 30).map((w) => `<span>${esc(w.toUpperCase())}</span>`).join('');
+  if (!W.built) { // the letters never change: built once, so an update never touches a swipe
+    W.built = true;
+    $('#whGrid').innerHTML = st.grid.map((l, i) => `<div class="whTile" data-wh="${i}">${l === 'QU' ? 'Qu' : l}</div>`).join('');
+    $('#whWord').textContent = ''; $('#whWord').className = 'whWord';
+  }
   const lastKey = st.last && `${st.last.word}|${st.found.length}|${st.last.why}`;
-  if (st.last && lastKey !== g.whShown) {
-    g.whShown = lastKey;
-    const w = $('#whWord');
-    w.className = 'whWord ' + (st.last.ok ? 'ok' : 'bad');
-    w.textContent = st.last.ok ? `${st.last.word.toUpperCase()} +${st.last.points}` : `${st.last.word.toUpperCase()}: ${st.last.why}`;
-    if (st.last.ok) sound('capture');
+  if (st.last && lastKey !== W.seen) {
+    W.seen = lastKey;
+    if (!W.keys) whSay(st.last.ok, st.last.word, st.last.ok ? ` +${st.last.points}` : `: ${st.last.why}`); // else you've already been told
   }
   paintWH();
   $('#status').className = 'status';
@@ -3436,39 +3578,48 @@ function paintWH() {
   }
 }
 
-function whTileAt(e) {
-  const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.whTile');
-  if (!el) return null;
-  const r = el.getBoundingClientRect();
-  // only the middle of a tile counts, so diagonal swipes don't clip the corners of others
-  if (Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) > r.width * 0.42) return null;
-  return Number(el.dataset.wh);
+// where the tiles are is measured once, when the finger goes down
+function whMeasure() { wh.tiles = [...document.querySelectorAll('.whTile')].map((t) => ({ x: 0, y: 0, r: 0, ...(({ left, top, width, height }) => ({ x: left + width / 2, y: top + height / 2, r: width * 0.42 }))(t.getBoundingClientRect()) })); }
+// only the middle of a tile counts, so diagonal swipes don't clip the corners of others
+function whTileAt(x, y) {
+  const i = wh.tiles.findIndex((t) => Math.hypot(x - t.x, y - t.y) <= t.r);
+  return i < 0 ? null : i;
+}
+function whOver(i) {
+  const p = wh.path;
+  if (i == null || p[p.length - 1] === i) return false;
+  if (p.includes(i)) { if (p[p.length - 2] !== i) return false; p.pop(); return true; } // slide back to undo a letter
+  if (!whTouching(p[p.length - 1], i)) return false;
+  p.push(i);
+  return true;
 }
 const whCanPlay = () => app.game?.game === 'wordhunt' && !app.game.ended && app.game.state.turn === app.game.you;
 $('#whGrid').addEventListener('pointerdown', (e) => {
   if (!whCanPlay()) return;
-  const i = whTileAt(e);
+  whMeasure();
+  const i = whTileAt(e.clientX, e.clientY);
   if (i == null) return;
   try { $('#whGrid').setPointerCapture(e.pointerId); } catch {} // keep tracking the finger even if it leaves the board
-  wh.path = [i];
+  wh.path = [i]; wh.at = [e.clientX, e.clientY];
   paintWH();
 });
 $('#whGrid').addEventListener('pointermove', (e) => {
   if (!wh.path) return;
-  const i = whTileAt(e);
-  if (i == null) return;
-  const p = wh.path;
-  if (p.includes(i)) {
-    if (p.length > 1 && p[p.length - 2] === i) { p.pop(); paintWH(); } // slide back to undo a letter
-    return;
+  // a fast finger moves several tiles between two events: follow the whole line it drew, not just where it is now
+  let changed = false;
+  const events = e.getCoalescedEvents?.() || [];
+  for (const ev of events.length ? events : [e]) {
+    const [x0, y0] = wh.at, dx = ev.clientX - x0, dy = ev.clientY - y0, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / Math.max(4, wh.tiles[0].r / 3)));
+    for (let k = 1; k <= n; k++) changed = whOver(whTileAt(x0 + (dx * k) / n, y0 + (dy * k) / n)) || changed;
+    wh.at = [ev.clientX, ev.clientY];
   }
-  if (whTouching(p[p.length - 1], i)) { p.push(i); paintWH(); }
+  if (changed) paintWH();
 });
 const whRelease = () => {
   const path = wh.path;
   wh.path = null;
   paintWH();
-  if (path && path.map((i) => app.game.state.grid[i]).join('').length >= 3 && whCanPlay()) send({ type: 'move', matchId: app.game.id, move: { action: 'word', path } });
+  if (path && whCanPlay()) whTry(path);
 };
 $('#whGrid').addEventListener('pointerup', whRelease);
 $('#whGrid').addEventListener('pointercancel', () => { wh.path = null; paintWH(); });
@@ -3679,8 +3830,15 @@ function toggleChat() {
   $('#chatBox').classList.toggle('hidden');
   g.unread = 0;
   showSocialButtons(g);
-  if (!$('#chatBox').classList.contains('hidden')) { renderChat(); $('#chatInput').focus(); }
+  if ($('#chatBox').classList.contains('hidden')) return;
+  renderChat();
+  if (matchMedia('(min-width: 900px)').matches) $('#chatInput').focus(); // on a phone the keyboard only comes up when you tap the box
 }
+// phones: touching the table puts the chat away
+$('.arena').addEventListener('pointerdown', (e) => {
+  if (e.target.closest('.actions') || $('#chatBox').classList.contains('hidden') || matchMedia('(min-width: 900px)').matches) return;
+  $('#chatInput').blur(); $('#chatBox').classList.add('hidden');
+}, true);
 
 $('#chatForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -3901,7 +4059,7 @@ document.addEventListener('click', async (e) => {
     e.preventDefault();
     return show('home');
   }
-  if (t.dataset.go) return show(t.dataset.go);
+  if (t.dataset.go) return show(t.dataset.go === 'back' ? app.menuFrom || 'games' : t.dataset.go, { back: true });
   if (t.dataset.game) {
     const g = GAME_LIST.find((x) => x.id === t.dataset.game);
     return g.live ? openMenu(g.id) : toast(`${g.name} is coming soon`);
@@ -3925,6 +4083,8 @@ document.addEventListener('click', async (e) => {
   if (t.dataset.tgame) { app.tGame = t.dataset.tgame; return renderTourneys(); }
   if (t.dataset.tsize) { app.tSize = Number(t.dataset.tsize); return renderTourneys(); }
   if (t.dataset.tentry !== undefined) { app.tEntry = Number(t.dataset.tentry); return renderTourneys(); }
+  if (t.dataset.tplay) { app.tPlay = t.dataset.tplay === '1'; return renderTourneys(); }
+  if (t.dataset.tcancel) return askConfirm('Cancel this tournament?', 'Everyone who joined gets their entry back.', 'Cancel it', () => { closeModal(); send({ type: 'tourneyCancel', id: t.dataset.tcancel }); }, { danger: true });
   if (t.dataset.tlevel) { app.tLevel = t.dataset.tlevel; return renderTourneys(); }
   if (t.dataset.stake !== undefined) {
     const n = Number(t.dataset.stake) || null;
@@ -4035,7 +4195,7 @@ document.addEventListener('click', async (e) => {
     case 'resumeBtn':
     case 'resumeFloat': return app.game && !app.game.ended ? show('play') : null;
     case 'soundBtn': case 'soundBtn2': return openSoundSettings();
-    case 'chatBtn': return toggleChat();
+    case 'chatBtn': case 'chatClose': return toggleChat();
     case 'micBtn': return toggleMic();
     case 'speakerBtn': return toggleSpeaker();
     case 'reportBtn': return openReport();
@@ -4140,6 +4300,7 @@ document.addEventListener('click', async (e) => {
       try { await Notification.requestPermission(); } catch {}
       return renderFriends();
     case 'menu': closeModal(); return openMenu(app.game?.game || app.menuGame);
+    case 'slowmo': { const g = app.game; closeModal(); return slowReplay(g, () => { if (app.game === g && app.screen === 'play' && !app.modal) renderResult(); }); }
     case 'exit': return exitGame();
     case 'newOpponent': return newOpponent();
     case 'rankings': return send({ type: 'leaderboard', game: app.game?.game || app.menuGame });
@@ -4325,8 +4486,8 @@ addEventListener('popstate', (e) => {
     return;
   }
   const to = e.state?.screen;
-  if (to && to !== app.screen && to !== 'play' && to !== 'page') show(to === 'gameMenu' ? 'gameMenu' : to);
-  else if (app.screen !== 'home') show('home');
+  if (to && to !== app.screen && to !== 'play' && to !== 'page') show(to, { back: true });
+  else if (app.screen !== 'home') show('home', { back: true });
 });
 
 document.addEventListener('change', (e) => {
@@ -4334,7 +4495,7 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'lbSel') send({ type: 'leaderboard', game: e.target.value });
 });
 initArcade({ app, send, esc, sound, toast, nameOf, renderBars: () => renderBars(), renderPot: () => renderPot() });
-initDuels({ app, send, esc, sound, toast, nameOf, bigPop, renderBars: () => renderBars(), renderPot: () => renderPot() });
+initDuels({ app, send, esc, sound, toast, nameOf, bigPop, renderFeed: () => renderFeed(), renderBars: () => renderBars(), renderPot: () => renderPot() });
 initRacing({
   app, send, esc, sound, toast, nameOf,
   renderBars: () => renderBars(), renderPot: () => renderPot(), renderFeed: () => renderFeed(),

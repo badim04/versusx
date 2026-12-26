@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/versusx/b/site-f5c4a362.css">
+  <link rel="stylesheet" href="/versusx/b/site-35425e2b.css">
   <link rel="modulepreload" href="/versusx/b/chunk-DNDGF4GR.js">
   <link rel="modulepreload" href="/versusx/b/chunk-KMD47OJS.js">
   <link rel="modulepreload" href="/versusx/b/chunk-EOUQRBJ7.js">
@@ -91,10 +91,11 @@
 
     <!-- GAME PAGE (shared by every game) -->
     <section id="gameMenu" class="screen hidden">
-      <button class="back" data-go="games">← All games</button>
+      <button class="back" data-go="back">← Back</button>
       <div class="stage" id="stage"></div>
 
       <div class="gameCols">
+        <div class="gameLeft">
         <div class="card playCard">
           <div class="modeTabs" id="modeTabs" role="tablist">
             <button data-mode="ranked" class="on">Ranked</button>
@@ -166,6 +167,8 @@
             </div>
             <button class="btn big" id="practiceStart">Start practice</button>
           </div>
+        </div>
+        <div class="card rivals hidden" id="rivals"></div>
         </div>
 
         <div class="card infoCard">
@@ -380,6 +383,7 @@
           </div>
           <p class="poolInfo" id="rcInfo"></p>
         </div>
+        <div class="versus hidden" id="versus" aria-live="polite"></div>
         <div class="callout hidden" id="callout" role="status" aria-live="polite"></div>
         <div class="pbar me" id="barBottom"></div>
         <div class="feed" id="feed"></div>
@@ -387,6 +391,7 @@
           <div class="status" id="status"></div>
           <div class="pot hidden" id="pot"></div>
           <div class="chatBox hidden" id="chatBox">
+            <button class="chatX" id="chatClose" type="button" aria-label="Close chat">✕</button>
             <div class="chatLog" id="chatLog"></div>
             <div class="emotes" id="emotes"></div>
             <form class="chatForm" id="chatForm" autocomplete="off">
@@ -448,6 +453,6 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="/versusx/config.js"></script>
-  <script type="module" src="/versusx/b/app-QBKVPDFC.js"></script>
+  <script type="module" src="/versusx/b/app-XN6MLA73.js"></script>
 </body>
 </html>

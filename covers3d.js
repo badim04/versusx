@@ -201,6 +201,25 @@ const SCENES = {
     s.userData.floor = '#1a2a4a';
     return { cam: [[0.6, 1.7, 3.6], [0, 0.35, 0.2]] };
   },
+  crossword(s) {
+    const tile = (ch, col, ink = '#1c2b36', n = '') => {
+      const face = canvasTexture(256, 256, (x, w, h) => { x.fillStyle = col; x.fillRect(0, 0, w, h); x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 160px Inter, Arial'; x.fillText(ch, w / 2, h / 2 + 18); if (n) { x.font = '700 58px Inter, Arial'; x.fillText(n, 42, 44); } });
+      const side = phys({ color: col, roughness: 0.35 });
+      return mesh(roundedBox(0.72, 0.07), [side, side, phys({ map: face, roughness: 0.35 }), side, side, side]);
+    };
+    const put = (ch, col, cx, cz, n = '', up = 0) => { const t = tile(ch, col, '#1c2b36', n); t.scale.y = 0.42; t.position.set(cx * 0.76, 0.16 + up, cz * 0.76); s.add(t); return t; };
+    [...'CROSS'].forEach((c, i) => put(c, '#c8ff3d', i - 2, 0, i ? '' : '2'));
+    [['W', -1, '1'], ['R', 1, ''], ['D', 2, '']].forEach(([c, z, n]) => put(c, '#ff9d57', 0, z, n));
+    put('', '#fdf6e3', 2, -1, '3'); put('', '#fdf6e3', 2, 1);
+    const pencil = new THREE.Group();
+    pencil.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.7, 6), phys({ color: '#ffc928' })));
+    pencil.add(mesh(new THREE.ConeGeometry(0.1, 0.28, 6), phys({ color: '#f0d3a4' }), { p: { y: -0.99 }, r: [Math.PI, 0, 0] }));
+    pencil.add(mesh(new THREE.ConeGeometry(0.035, 0.1, 6), phys({ color: '#222' }), { p: { y: -1.09 }, r: [Math.PI, 0, 0] }));
+    pencil.add(mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.2, 12), phys({ color: '#ff7a8a' }), { p: { y: 0.95 } }));
+    pencil.position.set(-1.35, 0.24, 1.0); pencil.rotation.set(1.45, 0, 0.95); s.add(pencil);
+    s.userData.floor = '#17324a';
+    return { cam: [[0.5, 3.5, 3.1], [0, 0.05, 0.25]] };
+  },
   picture(s) {
     const pic = (emoji, col) => canvasTexture(512, 512, (x, w, h) => { x.fillStyle = col; x.fillRect(0, 0, w, h); x.font = '330px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(emoji, w / 2, h / 2 + 20); });
     const card = (emoji, col, px, rz) => {
