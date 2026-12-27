@@ -143,6 +143,7 @@
   /* messages come in at the top, clear of your hand and the buttons */
   body.playing .toast { top: calc(58px + env(safe-area-inset-top)); bottom: auto; padding: 8px 14px; font-size: 13.5px; }
 }
+[data-bj].sent { outline: 3px solid var(--accent, #ffd23f); outline-offset: 2px; opacity: 1 !important; }
 .wdKeys button.sent { background: var(--primary) !important; opacity: 1 !important; }
 .wGo { min-height: 42px; animation: goPulse 1.4s ease-in-out infinite; }
 @keyframes goPulse { 50% { box-shadow: 0 0 20px rgba(20,117,225,.8); } }

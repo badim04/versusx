@@ -102,13 +102,14 @@ export async function createLudo(host, { svg, onRoll, onToken } = {}) {
   dieTap.position.copy(DIE_AT);
   scene.add(dieTap);
   const sparks = makeSparks(scene);
-  let canRoll = false;
+  let canRoll = false, shaking = 0;
   const walks = [];
 
   // s: { tokens: [{ key, x, y, col, can, side, i }], moving: { key, pts: [[x, y]…], captured: [keys] } | null,
   //      turn (quarter turns clockwise), canRoll, dieColor, face, rolled (true when a new roll just happened) }
   function set(s) {
     canRoll = s.canRoll;
+    if (s.rolled || canRoll) shaking = 0;
     world.rotation.y = -((s.turn || 0) * Math.PI) / 2;
     dieGlow.visible = canRoll;
     dieGlow.material.color.set(s.dieColor);
@@ -196,6 +197,9 @@ export async function createLudo(host, { svg, onRoll, onToken } = {}) {
         if (k < 0.72) d.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(r.axis, r.speed * (1 - k / 0.72) ** 1.4 * dt));
         else d.quaternion.slerp(restQ(d), Math.min(1, dt * 9));
         if (k >= 1) { d.quaternion.copy(restQ(d)); d.position.y = REST; d.userData.roll = null; }
+      } else if (shaking > now) { // tapped: the dice jump up and rattle until the numbers are in
+        d.position.y += (REST + 0.75 + Math.sin(now * 31 + d.userData.home.x * 9) * 0.13 - d.position.y) * Math.min(1, dt * 14);
+        d.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(Math.sin(now * 5), 0.4, Math.cos(now * 7)).normalize(), 15 * dt));
       } else d.position.y = canRoll ? REST + (Math.sin(now * 2.4 + d.userData.home.x) + 1) * 0.06 : REST;
     }
     dieGlow.scale.setScalar(1 + Math.sin(now * 5) * 0.06);
@@ -209,5 +213,5 @@ export async function createLudo(host, { svg, onRoll, onToken } = {}) {
     while (o && o.userData.side == null) o = o.parent;
     if (o?.userData.can) onToken?.(o.userData.i);
   });
-  return { set };
+  return { set, shake() { shaking = performance.now() / 1000 + 20; canRoll = false; dieGlow.visible = false; } };
 }

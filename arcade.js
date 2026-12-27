@@ -24,7 +24,7 @@ const PATH = { blocks: [() => import('/versusx/blocks3d.js'), 'createBlocks3d'],
 const V = {};
 function table(id, handlers) {
   const v = (V[id] ||= { view: null, failed: false });
-  v.loading ||= PATH[id][0]().then((m) => m[PATH[id][1]]($(`#${id}3d`), handlers))
+  v.loading ||= ctx.sure(PATH[id][0]).then((m) => m[PATH[id][1]]($(`#${id}3d`), handlers))
     .then((x) => { v.view = x; v.failed = !x; }).catch((e) => { console.warn(`3D ${id} unavailable`, e); v.failed = true; })
     .then(() => { $(`#${id}Table`).classList.toggle('no3d', v.failed); if (game()?.game === id) RENDER[id](); });
   return v.view;
@@ -321,8 +321,10 @@ function seaTarget(k, kind) {
 function seaFire() {
   const g = game(), S = g?.arc;
   if (g?.game !== 'sea' || !S.target || !seaMine(g, S)) return;
-  g.pending = true; S.fired = performance.now();
-  send(g, { action: 'fire', r: S.target.r, c: S.target.c }); ctx.sound('place'); buzz(15);
+  const { r, c } = S.target;
+  g.pending = { undo() { V.sea.view?.unshoot(); } }; S.fired = performance.now();
+  V.sea.view?.shoot({ b: 'E', r, c, wait: true }); V.sea.view?.target(null); // it leaves the barrel now; what it hits comes with the answer
+  send(g, { action: 'fire', r, c }); ctx.sound('place'); buzz(15);
   seaHud(g, S);
 }
 const seaMine = (g, S) => g.state.phase === 'battle' && !g.ended && !g.state.result && !g.pending && !S.busy && !S.q.length && g.state.turn === g.you;

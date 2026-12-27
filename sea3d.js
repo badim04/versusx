@@ -176,7 +176,8 @@ export async function createSea3d(host, { onTarget, onMoved, sound }) {
     if (cross.visible) { cross.position.set(cx(target.c), 0.25, cz('E', target.r)); cross.scale.setScalar(1 + Math.sin(T * 7) * 0.07); cross.rotation.y = T * 0.8; sight.setMatrixAt(0, M.makeScale(n, 1, 1).setPosition(0, 0.16, cz('E', target.r))); sight.setMatrixAt(1, M.makeScale(1, 1, n).setPosition(cx(target.c), 0.16, zOf('E'))); sight.instanceMatrix.needsUpdate = true; }
     // the shell: up from behind, over, and down on the square
     if (queue) {
-      const q = queue; q.t += dt; const FLY = 0.72;
+      const q = queue, FLY = 0.72;
+      q.t += q.wait && q.t > FLY * 0.45 ? dt * Math.max(0, (FLY * 0.93 - q.t) / (FLY * 0.48)) : dt; // still waiting to hear what it hit: it hangs in the air a little longer
       if (q.t >= 0 && !q.done) {
         const u = clamp(q.t / FLY, 0, 1), x1 = cx(q.c), z1 = cz(q.b, q.r), from = q.b === 'E' ? 1 : -1, x0 = x1 * 0.4, z0 = z1 + from * 11, pt = (k) => V2.set(lerp(x0, x1, k), 0.3 + 4 * 5.2 * k * (1 - k) + (1 - k) * 1.5, lerp(z0, z1, k));
         if (!q.away) { q.away = true; sound('shell'); }
@@ -191,7 +192,8 @@ export async function createSea3d(host, { onTarget, onMoved, sound }) {
   return {
     setN(nn) { if (nn !== n) setN(nn); }, setBoard,
     placing(v) { placing = v; if (!v) drag = null; }, look(b) { look = b; }, target(t) { target = t; },
-    shoot(q) { queue = { ...q, t: Math.abs(focusK - (q.b === 'M' ? 1 : 0)) > 0.5 ? -0.55 : 0 }; look = q.b; }, busy: () => !!queue,
+    // wait: fired before the answer is in; the second call, with the answer, lets the same shell come down
+    shoot(q) { if (queue?.wait && !q.wait && queue.b === q.b && queue.r === q.r && queue.c === q.c) return void Object.assign(queue, q, { wait: false }); queue = { ...q, t: Math.abs(focusK - (q.b === 'M' ? 1 : 0)) > 0.5 ? -0.55 : 0 }; look = q.b; }, busy: () => !!queue, unshoot() { if (queue?.wait) { queue = null; shell.visible = false; } },
     reset() { queue = null; shell.visible = false; target = null; look = 'E'; for (const b of Object.values(boards)) { for (const o of b.ships.values()) b.g.remove(o.g); b.ships.clear(); } },
     screen(b, r, c) { V.set(cx(c), 0.15, cz(b, r)).project(camera); const k = cv.getBoundingClientRect(); return [k.left + (V.x * 0.5 + 0.5) * k.width, k.top + (-V.y * 0.5 + 0.5) * k.height]; },
   };

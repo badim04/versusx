@@ -412,6 +412,8 @@ main { max-width: 1440px; padding: 0 var(--gutter) 40px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 8px 6px; text-align: left; border-bottom: 1px solid var(--line); }
 th { color: var(--muted); font-weight: 500; }
+td { overflow-wrap: anywhere; } td.num { overflow-wrap: normal; }
+@media (max-width: 420px) { th, td { padding: 8px 4px; font-size: 13px; } td .btn { padding-left: 8px; padding-right: 8px; } }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 tr.mine td { color: var(--accent); }
 .list { display: flex; flex-direction: column; gap: 6px; }
@@ -423,7 +425,11 @@ tr.mine td { color: var(--accent); }
   background: var(--text); color: var(--bg); font-weight: 600; padding: 10px 16px; border-radius: 12px;
   max-width: calc(100% - 32px); text-align: center;
 }
-.net { position: fixed; top: 0; left: 0; right: 0; z-index: 70; background: var(--danger); color: #fff; text-align: center; font-weight: 700; padding: 6px; font-size: 14px; }
+.net { position: fixed; top: calc(6px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 8px; background: #c4314b; color: #fff; font-weight: 700; padding: 6px 14px 6px 11px; font-size: 13px; line-height: 1.2; border-radius: 999px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.35); pointer-events: none; animation: netIn .25s ease-out; }
+.net::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: netDot 1s ease-in-out infinite alternate; }
+.net.slow { background: #9a6700; } .net.good { background: #15803d; } .net.good::before { animation: none; }
+@keyframes netIn { from { opacity: 0; transform: translate(-50%, -120%); } }
+@keyframes netDot { from { opacity: .25; } }
 .stakes button small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
 .stakes button.on small { color: var(--accent-ink); opacity: .7; }
 
@@ -831,7 +837,7 @@ body.won .arena { animation: won .9s var(--ease); }
 .dice:disabled { opacity: .75; box-shadow: none; }
 .dice.ready { animation: diceCall 1.2s ease-in-out infinite; }
 @keyframes diceCall { 50% { transform: translateY(-4px) rotate(-6deg); } }
-.dice.rolling { animation: diceRoll .65s cubic-bezier(.2, .8, .2, 1); }
+.dice.rolling { animation: diceRoll .65s cubic-bezier(.2, .8, .2, 1) infinite; }
 @keyframes diceRoll { 0% { transform: rotate(0) scale(1); } 40% { transform: rotate(320deg) scale(1.2); } 100% { transform: rotate(720deg) scale(1); } }
 #ludoInfo { font-weight: 700; }
 

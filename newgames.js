@@ -3,9 +3,22 @@ import * as chessRules from '/versusx/games/chess/rules.js';
 import { simulate, W as PW, H as PH, R as PR, freeSpot, POCKETS } from '/versusx/games/pool/physics.js';
 import { hoopX, ROUND_MS, MIN_GAP_MS } from '/versusx/games/hoops/rules.js';
 import { pieceSvg, pieceUrl } from '/versusx/chess-pieces.js';
+import * as poolRules from '/versusx/games/pool/rules.js';
+import * as tanksRules from '/versusx/games/tanks/rules.js';
+import * as ludoRules from '/versusx/games/ludo/rules.js';
 import { fly, groundAt, W as TW, H as TH, COL_W, WEAPONS } from '/versusx/games/tanks/physics.js';
 
 let ctx;
+// Your own shot or move plays the moment you let go: the page works it out with the server's own rules and shows it, the
+// server's answer (the same, a moment later) only confirms it. Returns false when the rules say no.
+function goNow(g, rules, move, fix) {
+  let next;
+  try { next = rules.applyMove(g.state, move, g.you); } catch (e) { ctx.toast(e.message[0].toUpperCase() + e.message.slice(1)); return false; }
+  fix?.(next);
+  send(move);
+  ctx.ahead(g, rules.view(next, g.you));
+  return true;
+}
 const $ = (s) => document.querySelector(s);
 const send = (move) => ctx.send({ type: 'move', matchId: ctx.app.game.id, move });
 const game = () => ctx.app.game;
@@ -148,7 +161,7 @@ function chess3d(data) {
   if (c3.failed) return;
   if (c3.view) return c3.view.set(data);
   const nameAt = (r, c) => { const k = r * 8 + c; return CN(game()?.you === 'b' ? 63 - k : k); };
-  c3.loading ||= import('/versusx/board3d.js')
+  c3.loading ||= ctx.sure(() => import('/versusx/board3d.js'))
     .then((m) => m.createBoard3d($('#chess3d'), {
       n: 8,
       onPress: (r, c) => chessPress(nameAt(r, c)), onLetGo: () => chessLetGo(), onDrop: (r, c) => chessDrop(nameAt(r, c)),
@@ -209,22 +222,13 @@ function chessSend(from, to, promo) {
   const g = game();
   if (!mineNow(g)) return;
   chess.sel = null;
-  const before = { state: g.state, clock: g.clock, clockAt: g.clockAt, moves: g.moveList.length };
   let next;
   try { next = chessRules.view(chessRules.applyMove({ ...g.state, result: null }, { from, to, promo })); } catch { return renderChess(); }
-  send({ from, to, promo });
-  const mark = (g.pending = { from, to, undo() { g.state = before.state; g.clock = before.clock; g.clockAt = before.clockAt; g.moveList.length = before.moves; } });
-  g.state = next;
+  send({ from, to, promo }); // (kept and sent again if the line drops)
+  ctx.ahead(g, next, { from, to });
   g.moveList.push({ san: next.lastMove.san });
-  if (g.clock && !g.clock.decision) { // your clock stops as you move, theirs starts
-    const now = performance.now(), c = { ...g.clock }, inc = Number(String(g.tc).split('+')[1]) * 1000 || 0;
-    if (c.running && c.turn === g.you) c[g.you] = c[g.you] - (now - g.clockAt) + inc;
-    c.turn = next.turn; g.clock = c; g.clockAt = now;
-  }
   ctx.sound(next.lastMove.captured ? 'capture' : 'move');
   ctx.render();
-  // no answer from the server (a dropped connection): give the move back instead of freezing the board
-  setTimeout(() => { if (game() === g && g.pending === mark && !g.ended) { g.pending = null; mark.undo(); chess.pre = null; ctx.render(); ctx.toast('No connection: that move did not go through. Try again.'); } }, 7000);
 }
 export const chessView = () => c3.view;
 
@@ -370,6 +374,7 @@ export function renderLudo(fresh) {
   });
   const dice = $('#ludoDice');
   dice.innerHTML = shown.map((n, d) => `<span class="${st.dice && st.used?.[d] ? 'usedDie' : ''}">${dieFace(n)}</span>`).join('');
+  if (!g.pending) dice.classList.remove('rolling');
   dice.disabled = !(mine && st.phase === 'roll');
   dice.classList.toggle('ready', mine && st.phase === 'roll');
   dice.style.setProperty('--c', LCOL[ORDER[st.quarter[st.turn]]]);
@@ -422,7 +427,7 @@ const l3 = { view: null, loading: null, failed: false };
 function ludo3d(data) {
   if (l3.failed) return;
   if (l3.view) return l3.view.set(data);
-  l3.loading ||= import('/versusx/ludo-3d.js')
+  l3.loading ||= ctx.sure(() => import('/versusx/ludo-3d.js'))
     .then((m) => m.createLudo($('#ludo3d'), {
       svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 15 15" width="2048" height="2048">${ludoBoard()}</svg>`,
       onRoll: ludoRoll,
@@ -495,8 +500,9 @@ function ludoPick(token) {
 function ludoGo(token, die) {
   const g = game();
   g.ludoPickFor = null;
-  g.pending = true;
-  send({ action: 'move', token, die });
+  if (!goNow(g, ludoRules, { action: 'move', token, die })) return;
+  ctx.holdTable(g, ctx.ludoHold(g.state)); // the walk is finished before the next news
+  ctx.render();
 }
 function ludoChooser(st, token) {
   const opts = (st.options || []).filter((o) => o.token === token);
@@ -523,8 +529,9 @@ function ludoRoll() {
   if (!mineNow(g) || g.state.phase !== 'roll') return;
   g.pending = true;
   const d = $('#ludoDice');
-  d.classList.add('rolling');
-  setTimeout(() => d.classList.remove('rolling'), 650);
+  d.classList.add('rolling'); // until the numbers are in (renderLudo)
+  l3.view?.shake();
+  ctx.sound('card');
   send({ action: 'roll' });
 }
 
@@ -566,7 +573,7 @@ const p3 = { view: null, loading: null, failed: false };
 const pool3dOn = () => !!p3.view && $('#poolTable').classList.contains('is3d');
 function pool3d() {
   if (p3.view || p3.failed) return p3.view;
-  p3.loading ||= import('/versusx/pool3d.js').then((m) => m.createPool3d($('#pool3d')))
+  p3.loading ||= ctx.sure(() => import('/versusx/pool3d.js')).then((m) => m.createPool3d($('#pool3d')))
     .then((v) => {
       p3.view = v; p3.failed = !v;
       $('#poolTable').classList.toggle('is3d', !!v && ctx.wants3d('pool'));
@@ -927,10 +934,11 @@ function poolShoot() {
   const g = game();
   if (!mineNow(g) || pool.frames) return;
   if (g.state.onEight && pool.call == null) return ctx.toast('Tap the pocket you are calling for the 8 first');
-  g.pending = true;
-  send({ action: 'shoot', angle: pool.aim, power: pool.power, cue: g.state.ballInHand ? pool.cue : undefined, pocket: g.state.onEight ? pool.call : undefined });
+  const shown = goNow(g, poolRules, { action: 'shoot', angle: pool.aim, power: pool.power, cue: g.state.ballInHand ? pool.cue : undefined, pocket: g.state.onEight ? pool.call : undefined });
+  if (!shown) return drawPool();
   pool.call = null;
   $('#poolShoot').disabled = true;
+  ctx.render();
 }
 
 // ============================== BASKETBALL ==============================
@@ -942,7 +950,7 @@ const rimX = (h) => HW / 2 + h * HW * 0.36;
 const h3 = { view: null, loading: null, failed: false };
 function hoops3d() {
   if (h3.view || h3.failed) return h3.view;
-  h3.loading ||= import('/versusx/hoops3d.js').then((m) => m.createHoops3d($('#hoops3d')))
+  h3.loading ||= ctx.sure(() => import('/versusx/hoops3d.js')).then((m) => m.createHoops3d($('#hoops3d')))
     .then((v) => { h3.view = v; h3.failed = !v; $('#hoopsStage').classList.toggle('is3d', !!v); })
     .catch((e) => { console.warn('3D basketball unavailable', e); h3.failed = true; $('#hoopsStage').classList.remove('is3d', 'wait3d'); });
   return null;
@@ -1114,7 +1122,7 @@ const t3 = { view: null, loading: null, failed: false };
 const tanks3dOn = () => !!t3.view && $('#tanksTable').classList.contains('is3d');
 function tanks3d() {
   if (t3.view || t3.failed) return;
-  t3.loading ||= import('/versusx/tanks3d.js').then((m) => m.createTanks3d($('#tanks3d')))
+  t3.loading ||= ctx.sure(() => import('/versusx/tanks3d.js')).then((m) => m.createTanks3d($('#tanks3d')))
     .then((v) => { t3.view = v; t3.failed = !v; $('#tanksTable').classList.toggle('is3d', !!v); if (v && game()?.game === 'tanks') renderTanks(); })
     .catch((e) => { console.warn('3D tanks unavailable', e); t3.failed = true; $('#tanksTable').classList.remove('is3d', 'wait3d'); });
 }
@@ -1515,11 +1523,11 @@ function tanksFire() {
   const list = (g.tankShots ||= []);
   const shot = { angle: tank.angle, power: tank.power };
   g.tankShots = [shot, ...list.filter((x) => x.angle !== shot.angle || x.power !== shot.power)].slice(0, 4);
-  g.pending = true;
+  t3.view?.guide(null);
+  if (!goNow(g, tanksRules, { action: 'fire', angle: tank.angle, power: tank.power, weapon: tank.weapon }, (s) => { s.wind = g.state.wind; })) return renderTanks(); // (the new wind comes from the server)
   $('#tFire').disabled = true;
   $('#tPull').classList.add('off');
-  t3.view?.guide(null);
-  send({ action: 'fire', angle: tank.angle, power: tank.power, weapon: tank.weapon });
+  ctx.render();
 }
 function tPullDown(e) {
   if (!mineNow(game()) || tank.anim) return;
@@ -1637,7 +1645,7 @@ export function initNewGames(c) {
     const last = e.target.closest('[data-tlast]');
     if (last && mineNow(game()) && !tank.anim) { const x = game().tankShots?.[Number(last.dataset.tlast)]; if (x) tanksSet(x); }
     const d = e.target.closest('[data-tdrive]');
-    if (d) { const g = game(); if (mineNow(g) && !tank.anim) { g.pending = true; send({ action: 'drive', dir: Number(d.dataset.tdrive) }); } }
+    if (d) { const g = game(); if (mineNow(g) && !tank.anim) { if (goNow(g, tanksRules, { action: 'drive', dir: Number(d.dataset.tdrive) })) ctx.render(); } }
     const p = e.target.closest('[data-promo]');
     if (p) { const d = chess.promo; chess.promo = null; ctx.closeModal(); if (d && p.dataset.promo && game()?.id === d.id) chessSend(d.from, d.to, p.dataset.promo); if (game()?.game === 'chess') renderChess(); }
   });

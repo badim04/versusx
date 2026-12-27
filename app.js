@@ -5,6 +5,7 @@ import { HOWTO } from '/versusx/howto.js';
 import { icon, poster, heroArt } from '/versusx/art.js';
 import { initNewGames, NEW_RENDER, newFeed, chessFlat, chessTaken } from '/versusx/newgames.js';
 import { initArcade, ARCADE_RENDER, ARCADE, TIMED, arcadeFeed, arcadeDetail, arcadeRows, arcadeSettle, arcadeBusy, arcadeView, slowReplay } from '/versusx/arcade.js';
+import { createNet, sure } from '/versusx/net.js';
 import { wordKey } from '/versusx/games/wordhunt/hash.js';
 import { initDuels, DUEL_RENDER, DUELS, duelFeed } from '/versusx/duels.js';
 import { initRacing, renderRacing, racingSnap, racingFeed, racingDetail, preloadRacing } from '/versusx/racing.js';
@@ -375,26 +376,55 @@ function confetti(power = 1) {
 }
 
 // ---------- connection ----------
-let retry = 0, netTimer;
-function connect() {
+const liveGame = () => (app.game?.mode === 'online' && !app.game.ended ? app.game : null);
+// a move made after the clock or timer already played for you is out of date: the server compares this number
+const outgoing = (msg) => (msg.type === 'move' && app.game?.id === msg.matchId && app.game.auto != null ? { ...msg, auto: app.game.auto } : msg);
+const net = createNet({
   // the game server: this page's own address, or the one set in config.js (pages hosted on Vercel)
-  const server = window.VX_SERVER || `${location.protocol}//${location.host}`;
-  const ws = new WebSocket(`${server.replace(/^http/, 'ws')}/ws`);
-  app.ws = ws;
-  ws.onopen = () => {
-    retry = 0;
-    clearTimeout(netTimer);
-    $('#net').classList.add('hidden');
-    send({ type: 'hello', token: store.get('vx_token'), ref: store.get('vx_ref') || undefined });
-  };
-  ws.onmessage = (e) => onMessage(JSON.parse(e.data));
-  ws.onclose = () => {
-    clearTimeout(netTimer);
-    netTimer = setTimeout(() => $('#net').classList.remove('hidden'), 1500);
-    setTimeout(connect, Math.min(5000, 400 * 2 ** retry++));
-  };
+  url: () => `${(window.VX_SERVER || `${location.protocol}//${location.host}`).replace(/^http/, 'ws')}/ws`,
+  hello: () => ({ type: 'hello', token: store.get('vx_token'), ref: store.get('vx_ref') || undefined, match: liveGame()?.id }),
+  onMessage: (msg) => onMessage(msg),
+  onSocket: (ws) => { app.ws = ws; },
+  onState: showNet,
+  busy: () => !!liveGame() || !!app.searching,
+  plain: (msg) => msg.type === 'move' && app.game?.game === 'racing', // steering: only the newest counts
+});
+const connect = () => net.connect();
+const send = (msg) => net.send(outgoing(msg));
+// one small pill at the top, only when something is wrong; the game stays usable under it
+let netWas = 'ok', netBack;
+function showNet({ state, waiting }) {
+  const el = $('#net'), bar = $('#barTop').getBoundingClientRect();
+  el.style.top = bar.height && bar.bottom < innerHeight / 3 ? `${Math.round(bar.bottom + 8)}px` : ''; // in a game: under the other player's name and clock, not over them
+  clearTimeout(netBack);
+  if (state === 'ok') {
+    if (netWas === 'down' && app.user) { el.className = 'net good'; el.textContent = 'Back online'; netBack = setTimeout(() => { el.className = 'net good hidden'; }, 1400); } else el.classList.add('hidden');
+  } else {
+    el.className = `net ${state === 'slow' ? 'slow' : ''}`;
+    el.textContent = state === 'slow' ? (waiting ? 'Weak signal: sending your move…' : 'Weak signal…') : !app.user ? 'Connecting…' : waiting ? 'Reconnecting… your move is saved' : 'Reconnecting…';
+  }
+  netWas = state;
 }
-const send = (msg) => app.ws?.readyState === 1 && app.ws.send(JSON.stringify(msg));
+// Never stuck: if the table is waiting for an answer that has already come and gone, ask the server how things stand.
+let stuck = null;
+setInterval(() => {
+  const g = liveGame();
+  if (!g?.pending || !net.up || net.waiting(g.id) || (g.lq && (g.lq.busy || g.lq.list.length))) { stuck = null; return; }
+  if (stuck?.p !== g.pending) { stuck = { p: g.pending, at: performance.now() }; return; }
+  if (performance.now() - stuck.at > 3500) { stuck = null; send({ type: 'sync', matchId: g.id }); }
+}, 700);
+// Show your own move now; the server has the last word. If it says no, everything goes back as it was.
+function ahead(g, next, info = {}) {
+  const was = { state: g.state, clock: g.clock, clockAt: g.clockAt, moves: g.moveList?.length };
+  g.pending = { ...info, ahead: true, undo() { g.state = this.base || was.state; g.clock = was.clock; g.clockAt = was.clockAt; if (g.moveList && was.moves != null) g.moveList.length = was.moves; } };
+  g.state = next;
+  if (g.clock && !g.clock.decision && !g.clock.realtime && next.turn && next.turn !== g.you) { // your clock stops as you move, theirs starts
+    const now = performance.now(), c = { ...g.clock }, inc = Number(String(g.tc).split('+')[1]) * 1000 || 0;
+    if (c.running && c.turn === g.you) c[g.you] = c[g.you] - (now - g.clockAt) + inc;
+    c.turn = next.turn; g.clock = c; g.clockAt = now;
+  }
+  return g.pending;
+}
 
 function onMessage(msg) {
   switch (msg.type) {
@@ -408,17 +438,20 @@ function onMessage(msg) {
       if (app.screen === 'home') renderHome();
       send({ type: 'tourneys' });
       // the server lost our match (restart): it was cancelled and any stakes refunded
-      if (app.game?.mode === 'online' && !app.game.ended && msg.activeMatch !== app.game.id) {
+      // (finished 'live': it ended while we were away, and its ending is on the way; 'saved': it ended a while ago)
+      if (liveGame() && msg.activeMatch !== app.game.id && msg.finished !== 'live') {
         app.game.ended = true;
         render();
-        toast(app.game.stake ? 'Match cancelled by a server restart. Your stake was refunded.' : 'Match cancelled by a server restart.');
-        show('gameMenu');
+        if (msg.finished === 'saved') { toast('That game finished while you were away. The result is in your history.'); send({ type: 'profile' }); }
+        else toast(app.game.stake ? 'Match cancelled by a server restart. Your stake was refunded.' : 'Match cancelled by a server restart.');
+        if (app.screen === 'play') show('gameMenu');
       }
       // after a reconnect the server tells us what is still running; we never re-place a bet ourselves
       if (msg.searching) resumeSearch(msg.searching);
       else if (app.searching) {
+        const staked = app.searching.stake;
         stopSearch();
-        toast(app.searching?.stake ? `Your search ended while you were offline. Your ${SYM()} was refunded.` : 'Your search ended while you were offline.');
+        toast(staked ? `Your search ended while you were offline. Your ${SYM()} is in your balance.` : 'Your search ended while you were offline.');
       }
       app.myOffer = msg.offer || null;
       send({ type: 'social' });
@@ -520,7 +553,7 @@ function onMessage(msg) {
     case 'update': onUpdate(msg); break;
     case 'snap': racingSnap(msg); break;
     case 'presence':
-      if (app.game?.id === msg.id) { app.game.online = msg.online; renderBars(); }
+      if (app.game?.id === msg.id) { app.game.online = msg.online; if (msg.clock && !app.game.ended) { app.game.clock = msg.clock; app.game.clockAt = performance.now(); } renderBars(); }
       break;
     case 'emote':
       if (app.game?.id === msg.id) showEmote(msg.side, msg.emote);
@@ -1156,8 +1189,7 @@ function startSearch(tc) {
 }
 
 function beginSearch({ game, tc, stake, join }) {
-  send({ type: 'queue', game, tc, stake: stake ?? undefined, join });
-  resumeSearch({ game, tc, stake });
+  if (send({ type: 'queue', game, tc, stake: stake ?? undefined, join })) resumeSearch({ game, tc, stake });
 }
 
 // show the searching screen (also used when a reconnecting device finds a search already running)
@@ -1207,16 +1239,23 @@ function showChallenge({ code, joined = 1, seats = 2 }) {
 
 // ---------- game setup ----------
 function onMatch(msg) {
+  const raw = JSON.stringify(msg.state), same = app.game;
+  // Back after a dropped line and nothing has changed at the table: carry on, without redrawing or interrupting anything.
+  if (same?.id === msg.id && same.mode === 'online' && !same.ended && !msg.fix && same.raw === raw && (!same.pending || net.waiting(msg.id))) {
+    Object.assign(same, { online: msg.online, clock: msg.clock, clockAt: performance.now(), auto: msg.auto, chat: msg.chat || [], voice: msg.voice || {} });
+    stopSearch(); renderChat(); renderBars();
+    return;
+  }
   if (app.game?.mode === 'replay') { replayStop(); document.body.classList.remove('replaying'); }
+  const fresh = app.game?.id !== msg.id, watching = fresh || app.screen === 'play';
   stopSearch();
-  closeModal();
+  if (fresh) closeModal(); // (the same match again, after a drop: leave whatever is open)
   $('#challengeBox').classList.add('hidden');
   $('#challengeBtn').textContent = 'Create link';
-  const fresh = app.game?.id !== msg.id;
   app.game = {
     mode: 'online', game: msg.game, id: msg.id, you: msg.you, sides: msg.sides, players: msg.players, rated: msg.rated, tc: msg.tc, stake: msg.stake, practice: !!msg.practice, speed: msg.speed || 'normal', tourney: msg.tourney || null,
     state: msg.state, clock: msg.clock, clockAt: performance.now(), online: msg.online,
-    ended: false, sel: null, via: [], pending: null, extra: msg.extra || null, h2h: msg.h2h || null,
+    ended: false, sel: null, via: [], pending: null, extra: msg.extra || null, h2h: msg.h2h || null, raw, auto: msg.auto,
   };
   app.game.moveList = ['draft', 'connect4', 'chess'].includes(msg.game) ? [...(msg.moves || [])] : [];
   app.game.chat = msg.chat || [];
@@ -1236,7 +1275,7 @@ function onMatch(msg) {
   // a resumed blackjack match: don't replay the last round's reveal
   if (msg.game === 'blackjack') app.game.shownRound = msg.state.lastRound?.round || 0;
   document.body.classList.remove('won', 'lost');
-  show('play');
+  if (watching) show('play'); // (on another page? the way back to the table is there)
   setLayout(msg.game);
   if (msg.game === 'draft') buildBoard();
   render();
@@ -1300,12 +1339,17 @@ const LOAD_3D = {
   blocks: () => import('/versusx/blocks3d.js'), bubbles: () => import('/versusx/bubbles3d.js'), knockout: () => import('/versusx/knockout3d.js'), sea: () => import('/versusx/sea3d.js'),
 };
 const SAME_3D = { draft: 'chess', jackpot: 'blackjack', numduel: 'rps', wordduel: 'rps', picture: 'rps' };
-const kit3d = () => import('/versusx/three-kit.js').then((m) => m.warmEngine()); // the drawing engine itself: by far the biggest file
+const kit3d = () => sure(() => import('/versusx/three-kit.js')).then((m) => m.warmEngine()); // the drawing engine itself: by far the biggest file
 const warmGame = (id) => { if (!HAS_GL) return; kit3d().catch(() => {}); LOAD_3D[SAME_3D[id] || id]?.().catch(() => {}); }; // the moment you open a game's page
+const slowLine = () => !!navigator.connection?.saveData || /2g|3g/.test(navigator.connection?.effectiveType || '') || net.rtt > 700;
 const warm3d = async () => {
+  if (slowLine() && app.game) return; // the line belongs to the game
   await kit3d().catch(() => {});
-  if (navigator.connection?.saveData) return; // the player asked to save data: only what they open
-  for (const f of Object.values(LOAD_3D)) { await f().catch(() => {}); await new Promise((r) => setTimeout(r, 150)); }
+  // saving data, or a slow line: only the games this player actually plays (any other loads when its page is opened)
+  const mine = (app.played || []).slice(0, 2).map((x) => LOAD_3D[SAME_3D[x.game] || x.game]).filter(Boolean);
+  for (const f of navigator.connection?.saveData ? [] : slowLine() ? mine : Object.values(LOAD_3D)) {
+    while (liveGame() && net.rtt > 400) await new Promise((r) => setTimeout(r, 3000));
+    await f().catch(() => {}); await new Promise((r) => setTimeout(r, 150)); }
 };
 if (HAS_GL) setTimeout(() => (window.requestIdleCallback || ((f) => f()))(warm3d), 1200);
 
@@ -1373,10 +1417,9 @@ function play(move) {
   g.sel = null; g.via = []; g.ambiguous = null;
   const prev = g.state.board;
   // online: show it immediately, the server confirms
-  g.pending = move;
   send({ type: 'move', matchId: g.id, from: move.from, to: move.to, captures: move.captures });
   const board = playOnBoard(prev, { path: move.path.map(squareToIndex), captures: move.captures.map(squareToIndex) });
-  g.state = { ...g.state, board, turn: other(g.you), lastMove: move };
+  ahead(g, { ...g.state, board, turn: other(g.you), lastMove: move, ply: g.state.ply + 1 }, move);
   afterMove(prev, move);
 }
 
@@ -1391,8 +1434,8 @@ function ludoHold(st) {
 }
 // Every play gets its moment: the next one is shown only after this one has been seen (cards landed, piece arrived).
 function holdFor(g, prev, st) {
+  if (st.ply != null && st.ply === prev.ply) return 0; // your own move, already shown
   if (g.game === 'ludo') return ludoHold(st);
-  if (st.ply != null && st.ply === prev.ply) return 0;
   const mine = prev.turn === g.you;
   if (g.game === 'whot') {
     const e = st.log.at(-1), took = e && e.action !== 'play' ? e.count || 1 : 0;
@@ -1412,19 +1455,36 @@ function ludoQueue(msg) {
   showUpdate(next);
   const hold = holdFor(g, was, next.state) / (q.list.length > 3 ? 2 : 1); // running behind: catch up
   if (!hold) return ludoQueue();
+  holdTable(g, hold);
+}
+// give what is on the table now its moment before the next news is shown
+function holdTable(g, ms) {
+  const q = (g.lq ||= { list: [], busy: false, end: null });
   q.busy = true;
-  setTimeout(() => { if (app.game !== g) return; q.busy = false; ludoQueue(); }, hold);
+  setTimeout(() => { if (app.game !== g) return; q.busy = false; ludoQueue(); }, ms);
 }
 
 function onUpdate(msg) {
   const g = app.game;
   if (!g || g.id !== msg.id) return;
+  g.raw = JSON.stringify(msg.state);
+  g.auto = msg.auto;
+  // News from before our own move got there (both play at once, or the line is slow): ours stays on the table.
+  if (g.pending && net.waiting(g.id)) {
+    const p = g.pending;
+    if (typeof p === 'object') p.base = msg.state;
+    if (msg.clock?.decision) { g.clock = msg.clock; g.clockAt = performance.now(); }
+    if (p.ahead && !p.patch) return;
+    g.state = p.patch ? { ...msg.state, ...p.patch } : msg.state;
+    return render();
+  }
   msg.at = performance.now(); // clocks count from when the news came in, not from when it's shown
   if (['ludo', 'whot', 'chess', 'connect4', 'draft'].includes(g.game)) return ludoQueue(msg);
   showUpdate(msg);
 }
 function showUpdate(msg) {
   const g = app.game;
+  if (g.pending?.ahead && msg.state.ply < g.state.ply) return; // old news: you've already moved on
   if (msg.state.turn === g.you && g.state.turn !== g.you && !msg.state.result && (g.sides || []).length) sound('turn');
   if (g.game !== 'draft') {
     if (g.game === 'whot' && msg.state.ply > g.state.ply && msg.state.turn !== g.you) sound('card');
@@ -1433,7 +1493,6 @@ function showUpdate(msg) {
       g.moveList.push({ col: msg.state.lastMove.col });
       sound('move');
     }
-    if (g.game === 'chess' && msg.state.ply < g.state.ply && g.pending) return; // old news: you've already moved on
     if (g.game === 'chess' && msg.state.lastMove && msg.state.ply > g.moveList.length) {
       g.moveList.push({ san: msg.state.lastMove.san });
       if (msg.state.turn === g.you) sound(msg.state.lastMove.captured ? 'capture' : 'move');
@@ -1603,7 +1662,7 @@ function draft3d(data) {
   d3.last = data;
   if (d3.failed) return;
   if (d3.view) return d3.view.set(data);
-  d3.loading ||= import('/versusx/board3d.js')
+  d3.loading ||= sure(() => import('/versusx/board3d.js'))
     .then((m) => m.createBoard3d($('#draft3d'), {
       n: 10,
       onTap: (r, c) => { if (app.game?.game !== 'draft') return; const d = r * 10 + c; onCellTap(flip() ? 99 - d : d); },
@@ -1957,7 +2016,7 @@ function whot3d(data) {
   w3.last = data;
   if (w3.failed) return;
   if (w3.view) return w3.view.set(data);
-  w3.loading ||= import('/versusx/whot3d.js')
+  w3.loading ||= sure(() => import('/versusx/whot3d.js'))
     .then((m) => m.createWhot3d($('#whot3d'), {
       onPlay: (card) => whotPlay(card), onMarket: () => whotMove({ action: 'market' }),
       // a card that can't go now: say why instead of doing nothing
@@ -1993,10 +2052,10 @@ function whotMove(move) {
   const g = app.game;
   if (!g || g.game !== 'whot' || g.ended || g.pending || g.state.turn !== g.you) return;
   g.pending = move;
-  if (move.action === 'play' && g.state.playable.includes(move.card)) { sound('card'); w3.view?.play(move.card); }
+  sound('card');
+  if (move.action === 'play' && g.state.playable.includes(move.card)) w3.view?.play(move.card);
   send({ type: 'move', matchId: g.id, move });
-  // never leave the hand frozen: if no answer comes, let the player try again
-  setTimeout(() => { if (app.game === g && g.pending === move) { g.pending = null; render(); } }, 4000);
+  if (move.action !== 'play') $('#wInfo').textContent = 'Drawing…';
 }
 
 function whotPlay(card) {
@@ -2173,6 +2232,10 @@ function jpMove(move) {
   if (move.action === 'pass') {
     if (g.pending || g.state.turn !== g.you) return;
     g.pending = move;
+    sound('card');
+    // the card leaves your hand now; where it lands comes with the server's answer
+    const st = g.state, hand = st.hand.filter((c) => c !== move.card), next = st.sides[(st.sides.indexOf(g.you) + 1) % st.sides.length];
+    if (hand.length < st.hand.length) { ahead(g, { ...st, hand, counts: { ...st.counts, [g.you]: hand.length, [next]: st.counts[next] + 1 }, turn: next, lastPass: { ...st.lastPass, from: g.you, to: next, fresh: false } }, move); g.jpPasses = null; renderJackpot(); }
   }
   send({ type: 'move', matchId: g.id, move });
 }
@@ -2181,7 +2244,8 @@ function bjAction(action) {
   const g = app.game;
   if (!g || g.game !== 'blackjack' || g.ended || g.pending || !g.state.actions.includes(action)) return;
   g.pending = action;
-  for (const b of document.querySelectorAll('[data-bj]')) b.disabled = true;
+  sound(action === 'stand' ? 'move' : 'card');
+  for (const b of document.querySelectorAll('[data-bj]')) { b.disabled = true; b.classList.toggle('sent', b.dataset.bj === action); }
   send({ type: 'move', matchId: g.id, move: { action } });
 }
 
@@ -3451,7 +3515,7 @@ function view3d(name, { table, load }, data) {
   v.last = data;
   if (v.failed) return null;
   if (v.view) { v.view.set(data); return v.view; }
-  v.loading ||= load()
+  v.loading ||= sure(load)
     .then((view) => {
       v.view = view;
       v.failed = !view;
@@ -3502,7 +3566,10 @@ function c4Drop(col) {
   const g = app.game;
   if (!g || g.game !== 'connect4' || g.ended || g.pending || g.state.result || g.state.turn !== g.you) return;
   if (!c4.legalCols(g.state).includes(col)) return;
-  g.pending = true;
+  ahead(g, c4.view(c4.applyMove(g.state, { col })));
+  g.moveList.push({ col });
+  sound('move');
+  render();
   send({ type: 'move', matchId: g.id, move: { col } });
 }
 
@@ -4474,7 +4541,7 @@ document.addEventListener('visibilitychange', () => {
 
 $('#emotes').innerHTML = EMOTES.map((e) => `<button data-emote="${e.id}">${e.text}</button>`).join('');
 initNewGames({
-  app, send, esc, sound, toast, openModal, closeModal, opponents, nameOf, callout: (...a) => callout(...a), viewSwitch, wants3d, bigPop,
+  app, send, ahead, sure, holdTable, ludoHold, esc, sound, toast, openModal, closeModal, opponents, nameOf, callout: (...a) => callout(...a), viewSwitch, wants3d, bigPop,
   renderBars: () => renderBars(), renderPot: () => renderPot(), render: () => render(),
 });
 // A phone can keep the page open for days: when you come back to it and a newer version is out, load that (never during a game).
@@ -4505,8 +4572,8 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'tGameSel') { app.tGame = e.target.value; renderTourneys(); }
   if (e.target.id === 'lbSel') send({ type: 'leaderboard', game: e.target.value });
 });
-initArcade({ app, send, esc, sound, toast, nameOf, renderBars: () => renderBars(), renderPot: () => renderPot() });
-initDuels({ app, send, esc, sound, toast, nameOf, bigPop, renderFeed: () => renderFeed(), renderBars: () => renderBars(), renderPot: () => renderPot() });
+initArcade({ app, send, sure, esc, sound, toast, nameOf, renderBars: () => renderBars(), renderPot: () => renderPot() });
+initDuels({ app, send, sure, ahead, esc, sound, toast, nameOf, bigPop, renderFeed: () => renderFeed(), renderBars: () => renderBars(), renderPot: () => renderPot() });
 initRacing({
   app, send, esc, sound, toast, nameOf,
   renderBars: () => renderBars(), renderPot: () => renderPot(), renderFeed: () => renderFeed(),
@@ -4515,7 +4582,16 @@ renderMenu();
 show('home');
 connect();
 
+// The lettering comes after the page, never before it: on a weak line the app used to stay blank until it had arrived.
+document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap' }));
+// Keep the app on the phone (see sw.js), and hand over what this first visit has already loaded.
+if (myBuild && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/versusx/sw.js').then(() => navigator.serviceWorker.ready).then((r) => setTimeout(() => {
+    r.active?.postMessage({ keep: performance.getEntriesByType('resource').map((x) => x.name).filter((u) => /\/b\/|\/covers\/|config\.js|fonts\.g/.test(u)) });
+  }, 4000)).catch(() => {});
+}
+
 $('#rpSlider').addEventListener('input', (e) => { replayStop(); replayGo(Number(e.target.value)); });
 
 // local testing only: lets an automated test read the game and send moves through this page
-if (['localhost', '127.0.0.1'].includes(location.hostname)) window.__vx = { app, send, views3d, w3, d3 };
+if (['localhost', '127.0.0.1'].includes(location.hostname)) window.__vx = { app, send, net, views3d, w3, d3 };

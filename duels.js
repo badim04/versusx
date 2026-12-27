@@ -9,10 +9,11 @@ const esc = (t) => ctx.esc(String(t ?? ''));
 const opp = (g) => g.sides.find((s) => s !== g.you);
 const who = (g, side) => (side === g.you ? 'You' : ctx.nameOf(g, side));
 const status = (text, must = false) => { $('#status').className = must ? 'status turnNow' : 'status'; $('#status').textContent = text; };
-function send(move) {
+// show: what the table looks like with this move made, so it's there before the server has answered
+function send(move, show) {
   const g = game();
   if (!g || g.ended || g.pending) return false;
-  g.pending = true;
+  if (show) ctx.ahead(g, { ...g.state, ...show }, { patch: show }); else g.pending = true;
   ctx.send({ type: 'move', matchId: g.id, move });
   return true;
 }
@@ -37,7 +38,7 @@ function scoreStrip(g, scores, { label = '', turn = null } = {}) {
 const views = {};
 function view3d(name, make) {
   const v = (views[name] ||= { box: Object.assign(document.createElement('div'), { className: `d3box ${name}` }), view: null, failed: false });
-  v.loading ||= import('/versusx/duel3d.js').then((m) => make(m, v.box)).then((x) => { v.view = x; v.failed = !x; if (x) v.ready?.(); }).catch((e) => { console.warn(`3D ${name} unavailable`, e); v.failed = true; v.ready?.(); });
+  v.loading ||= ctx.sure(() => import('/versusx/duel3d.js')).then((m) => make(m, v.box)).then((x) => { v.view = x; v.failed = !x; if (x) v.ready?.(); }).catch((e) => { console.warn(`3D ${name} unavailable`, e); v.failed = true; v.ready?.(); });
   return v;
 }
 
@@ -231,7 +232,7 @@ function numGuess() {
   if (v > g.state.max) return numNo(`The highest is ${g.state.max}`);
   const b = g.state.bounds[g.you];
   if (!pick && b.lo <= b.hi && (v < b.lo || v > b.hi)) return numNo(b.lo === b.hi ? `It has to be ${b.lo}` : `You already know it's between ${b.lo} and ${b.hi}`);
-  if (send(pick ? { action: 'hide', n: v } : { action: 'guess', n: v })) { $('#numIn').value = ''; ctx.sound('move'); numShow(); }
+  if (send(pick ? { action: 'hide', n: v } : { action: 'guess', n: v }, pick ? { mine: v } : null)) { $('#numIn').value = ''; ctx.sound('move'); if (pick) return renderNum(); $('#numEntry').classList.add('off'); $('#numSay').textContent = `${v}?`; numShow(); }
 }
 
 // ============================== WORD DUEL ==============================
@@ -369,7 +370,7 @@ export function initDuels(c) {
     if (!g || g.ended) return;
     const t = e.target.closest('button');
     if (!t || t.disabled) return;
-    if (t.dataset.rps) { if (send({ action: 'throw', pick: t.dataset.rps })) { ctx.sound('move'); renderRps(); } return; }
+    if (t.dataset.rps) { if (send({ action: 'throw', pick: t.dataset.rps }, { mine: t.dataset.rps })) { ctx.sound('move'); renderRps(); } return; }
     if (t.dataset.wdk) { if (send({ action: 'letter', letter: t.dataset.wdk })) { t.classList.add('sent'); try { navigator.vibrate?.(8); } catch {} } return; }
     if (t.dataset.nk) return numKey(t.dataset.nk);
     if (t.id === 'numAlt') { const b = g.state.bounds[g.you], m = g.state.max; $('#numIn').value = g.state.phase === 'pick' ? Math.floor(Math.random() * (m + 1)) : b.lo + Math.floor(Math.random() * (b.hi - b.lo + 1)); ctx.sound('deal'); return numShow(); }
