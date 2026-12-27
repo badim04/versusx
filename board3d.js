@@ -109,7 +109,7 @@ function makePiece(type, color) {
 
 // ---------- the board ----------
 // theme: 'chess' (green and cream squares, like the chess sites) or 'wood' (draughts)
-export async function createBoard3d(host, { n = 8, onTap, labels = null, theme = n === 8 ? 'chess' : 'wood' } = {}) {
+export async function createBoard3d(host, { n = 8, onTap, onPress = null, onLetGo, onDrop, labels = null, theme = n === 8 ? 'chess' : 'wood' } = {}) {
   const st = await createStage(host, { fov: theme === 'chess' ? 22 : 26 });
   if (!st) return null;
   const { scene, camera } = st;
@@ -175,6 +175,7 @@ export async function createBoard3d(host, { n = 8, onTap, labels = null, theme =
   // pieces on the board, keyed "r,c"
   let pieces = new Map(), first = true, flipped = null;
   const anims = [];
+  let grab = null; // the piece under the finger
   const key0 = (r, c) => `${r},${c}`;
 
   function place(p, r, c) { p.position.copy(at(r, c)); p.userData.r = r; p.userData.c = c; }
@@ -216,12 +217,14 @@ export async function createBoard3d(host, { n = 8, onTap, labels = null, theme =
       for (const [p, x] of moved) {
         const path = hint?.path?.at(-1)?.[0] === x.r && hint.path.at(-1)[1] === x.c && hint.path[0][0] === p.userData.r && hint.path[0][1] === p.userData.c
           ? hint.path : [[p.userData.r, p.userData.c], [x.r, x.c]];
-        anims.push({ p, t: 0, kind: 'move', pts: path.map(([r, c]) => at(r, c)), seg: 0.32, high: p.userData.type === 'n' ? 0.9 : 0.45, promote: p.userData.type !== x.type ? x : null });
+        const held = p.userData.held; p.userData.held = false;
+        if (theme === 'chess') for (let k = anims.length - 1; k >= 0; k--) if (anims[k].p === p) anims.splice(k, 1);
+        anims.push({ p, t: 0, kind: 'move', pts: theme === 'chess' ? [p.position.clone().setY(0), at(x.r, x.c)] : path.map(([r, c]) => at(r, c)), seg: held ? 0.08 : theme === 'chess' ? 0.19 : 0.32, high: held ? 0.1 : p.userData.type === 'n' ? 0.9 : theme === 'chess' ? 0.22 : 0.45, promote: p.userData.type !== x.type ? x : null });
         p.userData.r = x.r; p.userData.c = x.c;
         next.set(key0(x.r, x.c), p);
       }
       // captured pieces: lifted, shrunk, gone in a burst
-      gone.forEach((p, i) => anims.push({ p, t: -0.15 - i * 0.12, dur: 0.45, kind: 'die' }));
+      gone.forEach((p, i) => anims.push({ p, t: theme === 'chess' ? -0.1 : -0.15 - i * 0.12, dur: theme === 'chess' ? 0.28 : 0.45, kind: 'die' }));
     }
     pieces = next;
     first = false;
@@ -234,6 +237,7 @@ export async function createBoard3d(host, { n = 8, onTap, labels = null, theme =
         let col = null, op = 0;
         if (mk.check && mk.check[0] === r && mk.check[1] === c) { col = '#e02424'; op = 0.6; }
         else if (mk.sel && mk.sel[0] === r && mk.sel[1] === c) { col = '#f6f669'; op = 0.6; }
+        else if (on(mk.pre, r, c)) { col = '#e5533d'; op = 0.62; }
         else if (on(mk.vias, r, c)) { col = '#ffffff'; op = 0.3; }
         else if (on(mk.last, r, c)) { col = '#f6f669'; op = 0.42; }
         m.plane.visible = !!col;
@@ -311,6 +315,10 @@ export async function createBoard3d(host, { n = 8, onTap, labels = null, theme =
     let moving = anims.length > 0;
     for (const p of pieces.values()) {
       if (anims.some((a) => a.p === p && a.kind === 'move')) continue;
+      if (p === grab?.p && grab.on) { // following the finger
+        const k = Math.min(1, dt * 30); p.position.x += (grab.x - p.position.x) * k; p.position.z += (grab.z - p.position.z) * k; p.position.y += (0.55 - p.position.y) * k; moving = true; continue;
+      }
+      if (theme === 'chess') { const h = at(p.userData.r, p.userData.c), dx = h.x - p.position.x, dz = h.z - p.position.z; if (Math.hypot(dx, dz) > 0.004) { const k = Math.min(1, dt * 18); p.position.x += dx * k; p.position.z += dz * k; moving = true; } }
       const gap = (p.userData.lift || 0) - p.position.y;
       if (Math.abs(gap) > 0.002) { p.position.y += gap * Math.min(1, dt * 12); moving = true; }
     }
@@ -321,7 +329,7 @@ export async function createBoard3d(host, { n = 8, onTap, labels = null, theme =
   // Taps. In a slanted view a tall piece covers part of the square behind it, so one touch can mean two squares:
   // the square on the board under the finger, or the piece whose head is there. Whichever one makes sense wins.
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  st.onTap((e) => {
+  function squareAt(e) {
     const box = st.el.getBoundingClientRect();
     ndc.set(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2);
     ray.setFromCamera(ndc, camera);
@@ -336,7 +344,52 @@ export async function createBoard3d(host, { n = 8, onTap, labels = null, theme =
     const has = (list, q) => q && list?.some(([a, b]) => a === q[0] && b === q[1]);
     const goal = (q) => has(taps.dests, q) || has(taps.caps, q) || has(taps.vias, q);
     const pick = (goal(floor2) && floor2) || (goal(piece) && piece) || (has(taps.can, piece) && piece) || (has(taps.can, floor2) && floor2) || piece || floor2;
-    if (pick) onTap?.(...pick);
-  });
-  return { set, stage: st, screen: (r, c, y = 0) => { const v = at(r, c).setY(y).project(camera), b = st.el.getBoundingClientRect(); return [b.left + (v.x * 0.5 + 0.5) * b.width, b.top + (0.5 - v.y * 0.5) * b.height]; } };
+    return pick;
+  }
+  // Chess: of everything that makes sense to touch now (your pieces, and where the picked-up one can go), the one that
+  // LOOKS closest to the finger. Pieces count by the middle of their body, squares by their centre, so a tall king
+  // never swallows a touch meant for the pawn behind it, and a touch just beside a square still counts.
+  const TALL = { p: 0.93, r: 1.05, n: 1.25, b: 1.38, q: 1.48, k: 1.77 };
+  function chessAt(e) {
+    const box = st.el.getBoundingClientRect(), px = (q, y) => { const v = at(...q).setY(y).project(camera); return [box.left + (v.x * 0.5 + 0.5) * box.width, box.top + (0.5 - v.y * 0.5) * box.height]; };
+    const far = (q, y) => { const [x, z] = px(q, y); return Math.hypot(e.clientX - x, e.clientY - z); };
+    const mid = (q) => (TALL[pieces.get(key0(...q))?.userData.type] || 0) * 0.5;
+    const one = Math.abs(px([4, 1], 0)[0] - px([4, 0], 0)[0]); // a square's width on screen
+    let best = null, d = one * 0.95;
+    const tryIt = (q, dist) => { if (dist < d) { d = dist; best = q; } };
+    if (taps.sel) for (const q of taps.dests || []) tryIt(q, Math.min(far(q, 0), far(q, mid(q))) - one * 0.22);
+    for (const q of taps.can || []) tryIt(q, Math.min(far(q, mid(q)), far(q, 0) + one * 0.15));
+    return best || squareAt(e);
+  }
+  if (!onPress) st.onTap((e) => { const q = squareAt(e); if (q) onTap?.(...q); });
+  else {
+    // chess: everything happens as the finger comes down; a piece can be dragged as well
+    const over = (e) => { const b = st.el.getBoundingClientRect(); ndc.set(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2); ray.setFromCamera(ndc, camera); return ray.ray.intersectPlane(ground, spot); };
+    st.el.style.touchAction = 'none';
+    st.el.addEventListener('pointerdown', (e) => {
+      if (!e.isPrimary) return;
+      const q = chessAt(e); if (!q) return;
+      if (!onPress(...q)) return;
+      grab = { id: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, p: pieces.get(key0(...q)) }; st.el.setPointerCapture?.(e.pointerId);
+    });
+    st.el.addEventListener('pointermove', (e) => {
+      if (grab?.id !== e.pointerId || !grab.p) return;
+      if (!grab.on && Math.hypot(e.clientX - grab.x0, e.clientY - grab.y0) < 10) return;
+      if (!pieces.has(key0(grab.p.userData.r, grab.p.userData.c)) || !over(e)) return;
+      if (!grab.on) { grab.on = true; grab.dx = 0; }
+      grab.x = Math.max(-half, Math.min(half, spot.x)); grab.z = Math.max(-half, Math.min(half, spot.z)); st.dirty = 3;
+    });
+    const up = (e) => {
+      if (grab?.id !== e.pointerId) return;
+      const was = grab; grab = null; st.dirty = 3;
+      if (e.type !== 'pointerup') return;
+      if (!was.on) return onLetGo?.();
+      const r = Math.round(was.z + off), c = Math.round(was.x + off);
+      was.p.userData.held = true;
+      if (r >= 0 && c >= 0 && r < n && c < n) onDrop?.(r, c);
+      was.p.userData.held = false;
+    };
+    st.el.addEventListener('pointerup', up); st.el.addEventListener('pointercancel', up);
+  }
+  return { set, stage: st, selNow: () => taps.sel, screen: (r, c, y = 0) => { const v = at(r, c).setY(y).project(camera), b = st.el.getBoundingClientRect(); return [b.left + (v.x * 0.5 + 0.5) * b.width, b.top + (0.5 - v.y * 0.5) * b.height]; } };
 }

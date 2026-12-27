@@ -3,7 +3,7 @@ import { EMOTES, TIME_CONTROLS } from '/versusx/shared/emotes.js';
 import * as c4 from '/versusx/games/connect4/rules.js';
 import { HOWTO } from '/versusx/howto.js';
 import { icon, poster, heroArt } from '/versusx/art.js';
-import { initNewGames, NEW_RENDER, newFeed, chessFlat } from '/versusx/newgames.js';
+import { initNewGames, NEW_RENDER, newFeed, chessFlat, chessTaken } from '/versusx/newgames.js';
 import { initArcade, ARCADE_RENDER, ARCADE, TIMED, arcadeFeed, arcadeDetail, arcadeRows, arcadeSettle, arcadeBusy, arcadeView, slowReplay } from '/versusx/arcade.js';
 import { wordKey } from '/versusx/games/wordhunt/hash.js';
 import { initDuels, DUEL_RENDER, DUELS, duelFeed } from '/versusx/duels.js';
@@ -609,7 +609,7 @@ function onMessage(msg) {
       if (['login', 'register', 'walletLogin', 'walletNonce', 'google', 'changePassword'].includes(msg.ref) && $('#authErr')) { authError(msg.error); break; }
       toast(msg.error);
       // a move the server turned down: stop waiting for it, so the player can try again straight away
-      if (msg.ref === 'move' && app.game?.pending) { app.game.pending = null; render(); }
+      if (msg.ref === 'move' && app.game?.pending) { const p = app.game.pending; app.game.pending = null; p.undo?.(); render(); }
       if (msg.ref === 'queue' && !msg.error.startsWith('You are already')) stopSearch();
       if (msg.code === 'signin') openSignIn();
       if (msg.code === 'funds') openWallet();
@@ -1398,7 +1398,7 @@ function holdFor(g, prev, st) {
     const e = st.log.at(-1), took = e && e.action !== 'play' ? e.count || 1 : 0;
     return mine ? 500 : 950 + Math.min(took, 6) * 120;
   }
-  if (g.game === 'chess' || g.game === 'connect4' || g.game === 'draft') return mine ? 0 : 420;
+  if (g.game === 'connect4' || g.game === 'draft') return mine ? 0 : 420; // (chess never waits: a fast game can't afford it)
   return 0;
 }
 function ludoQueue(msg) {
@@ -1433,6 +1433,7 @@ function showUpdate(msg) {
       g.moveList.push({ col: msg.state.lastMove.col });
       sound('move');
     }
+    if (g.game === 'chess' && msg.state.ply < g.state.ply && g.pending) return; // old news: you've already moved on
     if (g.game === 'chess' && msg.state.lastMove && msg.state.ply > g.moveList.length) {
       g.moveList.push({ san: msg.state.lastMove.san });
       if (msg.state.turn === g.you) sound(msg.state.lastMove.captured ? 'capture' : 'move');
@@ -2220,7 +2221,7 @@ function renderBars() {
     el.innerHTML = `
       <span class="disc ${g.game === 'draft' || g.game === 'chess' ? side : g.game === 'connect4' ? `c4${c4Colour(g.state, side)}` : 'none'}"></span>
       ${p.avatar ? avatarHtml(p, 30) : ''}<div class="who"><b>${esc(p.name)}${voiceIcon(g, side)}</b>
-        <small>${g.mode === 'online' ? `<span class="dot ${on ? 'on' : ''}"></span>` : ''}${esc(rating)} · ${esc(detail(side))}</small></div>
+        <small>${g.mode === 'online' ? `<span class="dot ${on ? 'on' : ''}"></span>` : ''}${esc(rating)}${(g.game === 'chess' && chessTaken(g.state, side)) || ` · ${esc(detail(side))}`}</small></div>
       ${g.mode === 'online' && !g.clock?.realtime && !TIMED.has(g.game) ? `<div class="clock" data-side="${side}"></div>` : ''}`;
   }
   tickClocks();
@@ -2259,7 +2260,7 @@ function tickClocks() {
     }
     let ms = g.clock[side];
     if (g.clock.running && !g.ended && g.clock.turn === side) ms -= performance.now() - g.clockAt;
-    el.textContent = g.clock.running || g.ended ? fmt(ms) : fmt(ms);
+    el.textContent = g.clock.running && !g.ended && ms < 20_000 ? `0:${(Math.max(0, ms) / 1000).toFixed(1).padStart(4, '0')}` : fmt(ms); // the last seconds in tenths
     el.classList.toggle('low', ms < 20000 && g.clock.running);
   }
 }
@@ -4474,7 +4475,17 @@ document.addEventListener('visibilitychange', () => {
 $('#emotes').innerHTML = EMOTES.map((e) => `<button data-emote="${e.id}">${e.text}</button>`).join('');
 initNewGames({
   app, send, esc, sound, toast, openModal, closeModal, opponents, nameOf, callout: (...a) => callout(...a), viewSwitch, wants3d, bigPop,
-  renderBars: () => renderBars(), renderPot: () => renderPot(),
+  renderBars: () => renderBars(), renderPot: () => renderPot(), render: () => render(),
+});
+// A phone can keep the page open for days: when you come back to it and a newer version is out, load that (never during a game).
+const myBuild = document.querySelector('script[src*="b/app-"]')?.getAttribute('src');
+let buildAsked = Date.now();
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !myBuild || Date.now() - buildAsked < 60_000) return;
+  buildAsked = Date.now();
+  const html = await fetch(location.pathname, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).catch(() => '');
+  const now = html.match(/src="([^"]*b\/app-[^"]+)"/)?.[1];
+  if (now && now !== myBuild && !(app.game && !app.game.ended) && !app.searching && !app.modal && !app.linking) location.reload();
 });
 // Back button: from a live game it stays put (use Resign to leave); otherwise it goes back a screen.
 addEventListener('popstate', (e) => {

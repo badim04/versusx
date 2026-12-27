@@ -247,7 +247,7 @@ const blackjack = {
       'Split: with two cards of the same rank, play them as two separate hands. Split aces get one card each.', 'You have 25 seconds per decision; if time runs out you stand.'] },
     { h: 'Scoring', items: [
       'Card values: 2–10 as shown, J/Q/K = 10, Ace = 1 or 11.', 'Over 21 is a bust. If both bust, it’s a tie.',
-      'A natural 21 (two cards, not after a split) beats any other 21.', 'Every one of your hands is compared with every one of theirs: win +1, lose −1, tie 0, times 2 for each doubled hand.',
+      'A natural 21 (two cards, not after a split) beats any other 21. If everyone is dealt one at once, fresh cards are dealt.', 'Every one of your hands is compared with every one of theirs: win +1, lose −1, tie 0, times 2 for each doubled hand.',
       'Most points after all rounds wins the match; equal points is a draw.'] },
   ],
 };

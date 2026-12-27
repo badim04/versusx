@@ -2,7 +2,7 @@
 import * as chessRules from '/versusx/games/chess/rules.js';
 import { simulate, W as PW, H as PH, R as PR, freeSpot, POCKETS } from '/versusx/games/pool/physics.js';
 import { hoopX, ROUND_MS, MIN_GAP_MS } from '/versusx/games/hoops/rules.js';
-import { pieceSvg } from '/versusx/chess-pieces.js';
+import { pieceSvg, pieceUrl } from '/versusx/chess-pieces.js';
 import { fly, groundAt, W as TW, H as TH, COL_W, WEAPONS } from '/versusx/games/tanks/physics.js';
 
 let ctx;
@@ -14,72 +14,132 @@ const status = (text, must = false) => { $('#status').className = must ? 'status
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ============================== CHESS ==============================
-const chess = { sel: null, promo: null, cells: [] };
+// Built for speed: your move is on the board the moment you touch (the server confirms it afterwards and has the last
+// word), and a move made while the other player is still thinking is kept and played the instant their move lands.
+const chess = { sel: null, promo: null, pre: null, cells: [], men: [], drag: null };
 // 3D (slanted) or 2D (flat, like chess.com): the player's choice, kept on this device
 export const chessFlat = () => { try { return localStorage.getItem('vx.chessView') === '2d'; } catch { return false; } };
 const pawnDrop = (g) => (!g.ended && chess.promo && chess.promo.id === g.id && chess.promo.ply === g.state.ply ? chess.promo : null);
+const CQ = chessRules.sq, CN = chessRules.name;
+const chessCol = (p) => (p ? (p === p.toUpperCase() ? 'w' : 'b') : null);
+const chessLive = (g) => g?.game === 'chess' && !g.ended && !g.state.result && g.mode !== 'replay' && !!g.you;
+function chessLegal(g) {
+  if (g.legalOf !== g.state) { g.legalOf = g.state; g.legal = mineNow(g) ? chessRules.legalMoves({ ...g.state, result: null }) : []; }
+  return mineNow(g) ? g.legal : [];
+}
+// squares a piece could ever go to, whatever stands in the way: the board may look different when your turn comes
+function chessReach(st, i, t) {
+  const p = st.board[i], k = p?.toLowerCase(), white = chessCol(p) === 'w', dx = (t & 7) - (i & 7), dy = (t >> 3) - (i >> 3), ax = Math.abs(dx), ay = Math.abs(dy);
+  if (!p || (!dx && !dy)) return false;
+  if (k === 'n') return ax * ay === 2;
+  if (k === 'b') return ax === ay;
+  if (k === 'r') return !dx || !dy;
+  if (k === 'q') return ax === ay || !dx || !dy;
+  if (k === 'k') return (ax <= 1 && ay <= 1) || (!dy && ax === 2 && (i & 7) === 4 && st.castling.includes((dx > 0 ? 'K' : 'Q')[white ? 'toUpperCase' : 'toLowerCase']()));
+  const dir = white ? -1 : 1;
+  return (dy === dir && ax <= 1) || (!dx && dy === 2 * dir && (i >> 3) === (white ? 6 : 1));
+}
 
 export function renderChess() {
   const g = game(), st = g.state;
-  if (chess.id !== g.id) { chess.id = g.id; chess.sel = null; chess.promo = null; }
+  if (chess.id !== g.id) { chess.id = g.id; chess.sel = chess.promo = chess.pre = chess.drag = null; }
   if (chess.promo && !pawnDrop(g)) { chess.promo = null; if (ctx.app.modal === 'promo') ctx.closeModal(); }
+  // what you had picked up is gone (taken, or the game is over): let go of it
+  const own = (nm) => nm && chessLive(g) && chessCol(st.board[CQ(nm)]) === g.you;
+  if (!own(chess.sel)) chess.sel = null;
+  if (chess.pre && !own(chess.pre.from)) chess.pre = null;
   ctx.renderBars();
-  const flip = g.you === 'b';
-  const legal = mineNow(g) ? chessRules.legalMoves({ ...st, result: null }) : [];
-  const from = chess.sel != null ? chessRules.sq(chess.sel) : null;
-  const dests = new Map(legal.filter((m) => m.from === from).map((m) => [m.to, m]));
-  const movable = new Set(legal.map((m) => m.from));
-  const last = st.lastMove ? [st.lastMove.from, st.lastMove.to] : [];
-  // while you choose what a pawn becomes, it already stands on the last row
-  const drop = pawnDrop(g), board = [...st.board];
-  if (drop) { board[chessRules.sq(drop.to)] = board[chessRules.sq(drop.from)]; board[chessRules.sq(drop.from)] = null; }
-  const host = $('#chessBoard'), flat = chessFlat() || !$('#chessTable').classList.contains('is3d');
-  if (host.children.length !== 64) { host.innerHTML = '<button></button>'.repeat(64); chess.cells = []; }
-  if (flat) for (let k = 0; k < 64; k++) {
-    const i = flip ? 63 - k : k, name = chessRules.name(i), p = board[i];
-    const dark = ((i >> 3) + (i & 7)) % 2 === 1, cap = dests.get(i) && (p || dests.get(i).enPassant);
-    const cls = ['cSq', dark ? 'd' : 'l', last.includes(name) ? 'last' : '', chess.sel === name ? 'sel' : '', st.check === name ? 'check' : '',
-      dests.has(i) ? (cap ? 'cap' : 'dest') : '', movable.has(i) ? 'can' : ''].filter(Boolean).join(' ');
-    const key = `${cls}|${name}|${p || ''}`;
-    if (chess.cells[k] === key) continue; // only squares that changed are redrawn
-    chess.cells[k] = key;
-    const el = host.children[k];
-    el.className = cls; el.dataset.csq = name; el.setAttribute('aria-label', `${name}${p ? ' ' + p : ''}`);
-    el.innerHTML = `${(k & 7) === 0 ? `<i class="rk">${name[1]}</i>` : ''}${(k >> 3) === 7 ? `<i class="fl">${name[0]}</i>` : ''}${p ? `<span class="cp">${pieceSvg(p.toLowerCase(), p === p.toUpperCase() ? 'w' : 'b')}</span>` : ''}`;
-  }
-  // slide the piece that just moved from its old square (not when you dragged it there yourself)
-  if (flat && st.lastMove && g.chessShown !== st.ply && !reduce && chess.dragged !== st.lastMove.to) {
-    const a = $(`[data-csq="${st.lastMove.from}"]`), b = $(`[data-csq="${st.lastMove.to}"] .cp`);
-    if (a && b) {
-      const ra = a.getBoundingClientRect(), rb = b.parentElement.getBoundingClientRect();
-      b.style.zIndex = 5;
-      b.animate([{ transform: `translate(${ra.left - rb.left}px, ${ra.top - rb.top}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' }).onfinish = () => { b.style.zIndex = ''; };
-    }
-  }
-  chess.dragged = null;
-  $('#chessView').textContent = chessFlat() ? '3D' : '2D';
-  // the 3D board shows the same position and hints
-  const disp = (i) => { const k = flip ? 63 - i : i; return [k >> 3, k & 7]; };
-  const at = (nm) => disp(chessRules.sq(nm));
-  const list = [];
-  board.forEach((p, i) => { if (p) list.push({ r: disp(i)[0], c: disp(i)[1], type: p.toLowerCase(), color: p === p.toUpperCase() ? 'w' : 'b' }); });
-  if (!chessFlat()) chess3d({
-    flip, list,
-    hint: drop ? { path: [at(drop.from), at(drop.to)] } : st.lastMove && g.chessShown !== st.ply ? { path: [at(st.lastMove.from), at(st.lastMove.to)] } : null,
-    marks: {
-      sel: chess.sel ? at(chess.sel) : null, last: last.map(at), check: st.check ? at(st.check) : null,
-      dests: [...dests.keys()].map(disp), caps: [...dests].filter(([i, m]) => st.board[i] || m.enPassant).map(([i]) => disp(i)),
-      can: chess.sel ? [] : [...movable].map(disp),
-    },
-  });
-  if (g.chessShown != null && g.chessShown !== st.ply) {
+  chessPaint();
+  if (g.chessCalled != null && g.chessCalled !== st.ply) {
     if (st.result?.reason === 'checkmate') ctx.callout('Checkmate!');
     else if (st.check) ctx.callout('Check!');
   }
-  g.chessShown = st.ply;
+  g.chessCalled = st.ply;
   const mine = mineNow(g);
-  status(g.ended || st.result ? 'Game over' : drop ? 'Pick a piece for your pawn' : mine ? (st.check ? 'Check! Your move' : 'Your move') : `${ctx.nameOf(g, st.turn)} is thinking…`, mine);
+  status(g.ended || st.result ? 'Game over' : chess.promo ? 'Pick a piece for your pawn' : mine ? (st.check ? 'Check! Your move' : 'Your move') : `${ctx.nameOf(g, st.turn)} is thinking…`, mine);
   ctx.renderPot();
+  // their move just landed and yours was waiting
+  if (chess.pre && mine) {
+    const p = chess.pre; chess.pre = null;
+    const hits = chessLegal(g).filter((m) => m.from === CQ(p.from) && m.to === CQ(p.to));
+    if (hits.length) setTimeout(() => { if (game() === g && mineNow(g)) chessSend(p.from, p.to, hits[0].promo ? 'q' : undefined); }, 60);
+    else chessPaint();
+  }
+}
+
+// only the board: this is all a tap has to redraw
+function chessPaint() {
+  const g = game(), st = g.state, flip = g.you === 'b', live = chessLive(g);
+  $('#chessView').textContent = chessFlat() ? '3D' : '2D';
+  const from = chess.sel != null ? CQ(chess.sel) : null, waiting = live && !mineNow(g);
+  const legal = chessLegal(g);
+  const dests = new Set(legal.filter((m) => m.from === from).map((m) => m.to));
+  const caps = new Set(legal.filter((m) => m.from === from && (st.board[m.to] || m.enPassant)).map((m) => m.to));
+  if (waiting && from != null) for (let t = 0; t < 64; t++) if (chessCol(st.board[t]) !== g.you && chessReach(st, from, t)) dests.add(t);
+  const last = st.lastMove ? [st.lastMove.from, st.lastMove.to] : [], pre = chess.pre ? [chess.pre.from, chess.pre.to] : [];
+  // while you choose what a pawn becomes, it already stands on the last row
+  const drop = pawnDrop(g), board = [...st.board];
+  if (drop) { board[CQ(drop.to)] = board[CQ(drop.from)]; board[CQ(drop.from)] = null; }
+  const how = drop ? [drop.from, drop.to] : last;
+  if (chessFlat() || !$('#chessTable').classList.contains('is3d')) chessFlatDraw({ g, st, flip, board, dests, caps, last, pre, how });
+  if (!chessFlat()) {
+    const disp = (i) => { const k = flip ? 63 - i : i; return [k >> 3, k & 7]; }, at = (nm) => disp(CQ(nm)), list = [], own = [];
+    board.forEach((p, i) => { if (!p) return; const [r, c] = disp(i); list.push({ r, c, type: p.toLowerCase(), color: chessCol(p) }); if (live && chessCol(p) === g.you) own.push([r, c]); });
+    chess3d({ flip, list, hint: how.length ? { path: how.map(at) } : null,
+      marks: { sel: chess.sel ? at(chess.sel) : null, last: last.map(at), pre: pre.map(at), check: st.check ? at(st.check) : null, dests: [...dests].map(disp), caps: [...caps].map(disp), can: own } });
+  }
+  const strip = $('#chessMoves'), n = g.moveList.length;
+  if (strip._n !== `${g.id}|${n}`) {
+    strip._n = `${g.id}|${n}`;
+    strip.innerHTML = g.moveList.map((m, i) => `${i % 2 ? '' : `<i>${i / 2 + 1}.</i>`}<b class="${i === n - 1 ? 'on' : ''}">${ctx.esc(m.san || '')}</b>`).join('');
+    strip.scrollLeft = strip.scrollWidth;
+  }
+}
+
+// ---------- the flat board: squares underneath, pieces in a layer above that only ever slide ----------
+function chessFlatDraw({ g, st, flip, board, dests, caps, last, pre, how }) {
+  const host = $('#chessBoard');
+  if (!chess.layer?.isConnected) {
+    host.innerHTML = `${'<button class="cSq" tabindex="-1"></button>'.repeat(64)}<div class="cMen"></div>`;
+    chess.layer = host.lastElementChild; chess.cells = []; chess.men = []; chess.shape = null;
+  }
+  for (let k = 0; k < 64; k++) {
+    const i = flip ? 63 - k : k, name = CN(i), dark = ((i >> 3) + (i & 7)) % 2 === 1;
+    const cls = `cSq ${dark ? 'd' : 'l'}${last.includes(name) ? ' last' : ''}${chess.sel === name ? ' sel' : ''}${st.check === name ? ' check' : ''}${pre.includes(name) ? ' pre' : ''}${caps.has(i) ? ' cap' : dests.has(i) ? ' dest' : ''}${chess.over === name ? ' over' : ''}`;
+    if (chess.cells[k] === cls + name) continue;
+    const el = host.children[k];
+    if (el.dataset.csq !== name) { el.dataset.csq = name; el.innerHTML = `${(k & 7) === 0 ? `<i class="rk">${name[1]}</i>` : ''}${(k >> 3) === 7 ? `<i class="fl">${name[0]}</i>` : ''}`; }
+    el.className = cls; chess.cells[k] = cls + name;
+  }
+  // pieces: keep every one that stands still, slide the ones that moved
+  const xy = (i) => { const k = flip ? 63 - i : i; return [k & 7, k >> 3]; };
+  const put = (m, i) => { m.i = i; const [x, y] = xy(i); m.el.style.transform = `translate(${x * 100}%, ${y * 100}%)`; };
+  const make = (p, i) => { const el = document.createElement('div'); el.className = 'cMan'; el.style.backgroundImage = pieceUrl(p.toLowerCase(), chessCol(p)); chess.layer.appendChild(el); const m = { p, el }; put(m, i); return m; };
+  const shape = `${g.id}|${flip}`, jump = chess.shape !== shape || g.chessShown == null || Math.abs(st.ply - g.chessShown) > 2;
+  chess.shape = shape; g.chessShown = st.ply;
+  if (jump) { chess.layer.textContent = ''; chess.men = []; board.forEach((p, i) => { if (p) chess.men.push(make(p, i)); }); return; }
+  const keep = [], loose = [], open = new Set(board.flatMap((p, i) => (p ? [i] : [])));
+  for (const m of chess.men) if (board[m.i] === m.p && open.has(m.i)) { open.delete(m.i); keep.push(m); } else loose.push(m);
+  for (const i of open) {
+    const p = board[i];
+    const take = (f) => { const k = loose.findIndex(f); return k < 0 ? null : loose.splice(k, 1)[0]; };
+    const m = (how[1] === CN(i) && take((x) => CN(x.i) === how[0])) || take((x) => x.p === p) || take((x) => chessCol(x.p) === chessCol(p) && x.p.toLowerCase() === 'p') || null;
+    if (!m) { const n = make(p, i); n.el.classList.add('born'); keep.push(n); continue; }
+    const was = m.i, held = chess.drag?.m === m || m.dropped; m.dropped = false;
+    if (m.p !== p) { m.p = p; m.el.style.backgroundImage = pieceUrl(p.toLowerCase(), chessCol(p)); }
+    m.el.classList.toggle('fast', !!held);
+    m.el.style.zIndex = 4; clearTimeout(m.z); m.z = setTimeout(() => { m.el.style.zIndex = ''; m.el.classList.remove('fast'); }, 220);
+    put(m, i); keep.push(m);
+    if (!held && !reduce) chessTrail(xy(was), xy(i), chessCol(p));
+  }
+  for (const m of loose) { m.el.classList.add('taken'); setTimeout(() => m.el.remove(), 260); }
+  chess.men = keep;
+}
+function chessTrail([x0, y0], [x1, y1], col) {
+  const dx = x1 - x0, dy = y1 - y0, t = document.createElement('div');
+  t.className = `cTrail ${col}`;
+  t.style.cssText = `left:${(x0 + 0.5) * 12.5}%;top:${(y0 + 0.5) * 12.5 - 3.4}%;width:${Math.hypot(dx, dy) * 12.5}%;--a:${Math.atan2(dy, dx)}rad`;
+  chess.layer.prepend(t); setTimeout(() => t.remove(), 420);
 }
 
 // The 3D board (loaded the first time a chess game is shown). Without WebGL the flat board stays.
@@ -87,10 +147,11 @@ const c3 = { view: null, loading: null, failed: false };
 function chess3d(data) {
   if (c3.failed) return;
   if (c3.view) return c3.view.set(data);
+  const nameAt = (r, c) => { const k = r * 8 + c; return CN(game()?.you === 'b' ? 63 - k : k); };
   c3.loading ||= import('/versusx/board3d.js')
     .then((m) => m.createBoard3d($('#chess3d'), {
       n: 8,
-      onTap: (r, c) => { const g = game(); if (g?.game !== 'chess') return; const k = r * 8 + c; chessTap(chessRules.name(g.you === 'b' ? 63 - k : k)); },
+      onPress: (r, c) => chessPress(nameAt(r, c)), onLetGo: () => chessLetGo(), onDrop: (r, c) => chessDrop(nameAt(r, c)),
       labels: (flip) => ({ files: [...(flip ? 'hgfedcba' : 'abcdefgh')], ranks: flip ? ['1', '2', '3', '4', '5', '6', '7', '8'] : ['8', '7', '6', '5', '4', '3', '2', '1'] }),
     }))
     .then((v) => {
@@ -102,85 +163,127 @@ function chess3d(data) {
     .catch((e) => { console.warn('3D chess unavailable', e); c3.failed = true; $('#chessTable').classList.remove('is3d', 'wait3d'); });
 }
 
-function chessTap(name) {
+// ---------- playing (the same for both boards) ----------
+// A finger comes down on a square. Moves happen right here, on the way down, not when the finger leaves.
+// Returns true when it picked up one of your pieces (it can then be dragged).
+let again = false; // the piece was already picked up: letting go without moving puts it down
+function chessPress(name) {
   const g = game();
-  if (!mineNow(g)) return;
-  const st = g.state, i = chessRules.sq(name), p = st.board[i];
-  const mineP = p && (p === p.toUpperCase() ? 'w' : 'b') === g.you;
-  if (chess.sel && chess.sel !== name) {
-    const legal = chessRules.legalMoves({ ...st, result: null }).filter((m) => m.from === chessRules.sq(chess.sel) && m.to === i);
-    if (legal.length) {
-      const from = chess.sel;
-      if (legal.some((m) => m.promo)) {
-        chess.promo = { id: g.id, ply: st.ply, from, to: name };
-        chess.sel = null;
-        renderChess();
-        const names = { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' };
-        return ctx.openModal('promo', `<h2>Your pawn made it!</h2><p class="muted">What should it become?</p><div class="promoPick">${Object.keys(names).map((x) =>
-          `<button data-promo="${x}"><span class="cp">${pieceSvg(x, g.you)}</span><b>${names[x]}</b></button>`).join('')}</div><button class="btn ghost" data-promo="">Take it back</button>`, 'must');
-      }
-      return chessSend(from, name);
-    }
+  if (!chessLive(g) || chess.promo) return false;
+  const mineP = chessCol(g.state.board[CQ(name)]) === g.you;
+  if (chess.sel && chess.sel !== name && !mineP && chessGo(chess.sel, name)) return false;
+  again = chess.sel === name;
+  chess.pre = null;
+  chess.sel = mineP ? name : null;
+  if (mineP && !again) ctx.sound('pick');
+  chessPaint();
+  return mineP;
+}
+function chessLetGo() { if (again && chess.sel) { chess.sel = null; chessPaint(); } again = false; }
+function chessDrop(name) {
+  again = false;
+  if (!chess.sel) return;
+  if (chess.sel === name || !chessGo(chess.sel, name)) chessPaint(); // not a move: it goes home and stays picked up
+}
+// play from → to, or keep it for when your turn comes. False when that piece can't go there.
+function chessGo(from, to) {
+  const g = game(), a = CQ(from), b = CQ(to);
+  if (!mineNow(g)) {
+    if (!chessReach(g.state, a, b)) return false;
+    chess.pre = { from, to }; chess.sel = null; ctx.sound('place'); chessPaint();
+    return true;
   }
-  chess.sel = mineP && chess.sel !== name ? name : null;
+  const legal = chessLegal(g).filter((m) => m.from === a && m.to === b);
+  if (!legal.length) return false;
+  if (!legal[0].promo) { chessSend(from, to); return true; }
+  chess.promo = { id: g.id, ply: g.state.ply, from, to };
+  chess.sel = null;
   renderChess();
+  const names = { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' };
+  ctx.openModal('promo', `<h2>Your pawn made it!</h2><p class="muted">What should it become?</p><div class="promoPick">${Object.keys(names).map((x) =>
+    `<button data-promo="${x}"><span class="cp">${pieceSvg(x, g.you)}</span><b>${names[x]}</b></button>`).join('')}</div><button class="btn ghost" data-promo="">Take it back</button>`, 'must');
+  return true;
 }
 
 function chessSend(from, to, promo) {
   const g = game();
   if (!mineNow(g)) return;
   chess.sel = null;
-  g.pending = { from, to };
+  const before = { state: g.state, clock: g.clock, clockAt: g.clockAt, moves: g.moveList.length };
+  let next;
+  try { next = chessRules.view(chessRules.applyMove({ ...g.state, result: null }, { from, to, promo })); } catch { return renderChess(); }
   send({ from, to, promo });
-  ctx.sound('move');
+  const mark = (g.pending = { from, to, undo() { g.state = before.state; g.clock = before.clock; g.clockAt = before.clockAt; g.moveList.length = before.moves; } });
+  g.state = next;
+  g.moveList.push({ san: next.lastMove.san });
+  if (g.clock && !g.clock.decision) { // your clock stops as you move, theirs starts
+    const now = performance.now(), c = { ...g.clock }, inc = Number(String(g.tc).split('+')[1]) * 1000 || 0;
+    if (c.running && c.turn === g.you) c[g.you] = c[g.you] - (now - g.clockAt) + inc;
+    c.turn = next.turn; g.clock = c; g.clockAt = now;
+  }
+  ctx.sound(next.lastMove.captured ? 'capture' : 'move');
+  ctx.render();
   // no answer from the server (a dropped connection): give the move back instead of freezing the board
-  setTimeout(() => { if (game() === g && g.pending?.from === from && g.pending.to === to) { g.pending = null; renderChess(); } }, 5000);
+  setTimeout(() => { if (game() === g && g.pending === mark && !g.ended) { g.pending = null; mark.undo(); chess.pre = null; ctx.render(); ctx.toast('No connection: that move did not go through. Try again.'); } }, 7000);
 }
 export const chessView = () => c3.view;
+
 // 2D board: tap a piece then a square, or drag the piece there
 function chessPointers() {
   const host = $('#chessBoard');
+  // where the finger is, worked out from the board itself, so nothing on top of it can get in the way
+  const under = (e) => { const b = chess.box, x = Math.floor(((e.clientX - b.left) / b.width) * 8), y = Math.floor(((e.clientY - b.top) / b.height) * 8); if (x < 0 || y < 0 || x > 7 || y > 7) return null; const k = y * 8 + x; return CN(game().you === 'b' ? 63 - k : k); };
+  const over = (nm) => { if (chess.over === nm) return; for (const [n, on] of [[chess.over, false], [nm, true]]) if (n) { const el = $(`[data-csq="${n}"]`); el?.classList.toggle('over', on); } chess.over = nm; chess.cells = []; };
   let d = null;
-  const under = (e) => document.elementsFromPoint(e.clientX, e.clientY).map((x) => x.closest?.('[data-csq]')).find(Boolean);
   host.addEventListener('pointerdown', (e) => {
-    const b = e.target.closest('[data-csq]');
-    if (!b) return;
+    if (!e.isPrimary || game()?.game !== 'chess') return;
     e.preventDefault();
-    d = { name: b.dataset.csq, id: e.pointerId, x: e.clientX, y: e.clientY, was: chess.sel === b.dataset.csq, on: false };
+    chess.box = host.getBoundingClientRect();
+    const name = under(e);
+    if (!name || !chessPress(name)) return;
+    d = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, m: chess.men.find((m) => CN(m.i) === name), touch: e.pointerType !== 'mouse' };
     try { host.setPointerCapture(e.pointerId); } catch {}
-    if (b.classList.contains('can') && chess.sel !== d.name) { chessTap(d.name); d.fresh = true; }
   });
   host.addEventListener('pointermove', (e) => {
-    if (!d || d.id !== e.pointerId) return;
-    const dx = e.clientX - d.x, dy = e.clientY - d.y;
-    if (!d.on && Math.hypot(dx, dy) < 9) return;
-    const el = $(`[data-csq="${d.name}"] .cp`);
-    if (!el || chess.sel !== d.name) return;
-    d.on = true;
-    el.style.cssText = `transform: translate(${dx}px, ${dy - 18}px) scale(1.5); z-index: 9; position: relative;`;
+    if (!d || d.id !== e.pointerId || !d.m) return;
+    if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7) return;
+    if (!chess.sel || CN(d.m.i) !== chess.sel) { d = null; over(null); chess.drag = null; return; } // it was taken while you held it
+    if (!d.on) { d.on = true; chess.drag = d; d.m.el.classList.add('drag'); }
+    const b = chess.box, sz = b.width / 8; // on a phone it rides above the finger so you can see it
+    d.m.el.style.transform = `translate(${e.clientX - b.left - sz / 2}px, ${e.clientY - b.top - sz / 2 - (d.touch ? sz * 0.75 : 0)}px) scale(${d.touch ? 1.7 : 1.15})`;
+    over(under(e));
   });
   const up = (e) => {
     if (!d || d.id !== e.pointerId) return;
-    const was = d; d = null;
-    const el = $(`[data-csq="${was.name}"] .cp`);
-    if (el) el.style.cssText = '';
-    if (e.type === 'pointercancel') return;
-    if (was.on) {
-      const to = under(e)?.dataset.csq;
-      if (to && to !== was.name && document.querySelector(`[data-csq="${to}"]`).matches('.dest, .cap')) { chess.dragged = to; chessTap(to); }
-      return;
-    }
-    if (!was.fresh) chessTap(was.name);
+    const was = d, to = under(e); d = null; over(null);
+    if (!was.on) { if (e.type === 'pointerup') chessLetGo(); return; }
+    chess.drag = null; was.m.el.classList.remove('drag');
+    const i = was.m.i, k = game()?.you === 'b' ? 63 - i : i;
+    was.m.dropped = true;
+    if (e.type === 'pointerup' && to) chessDrop(to);
+    was.m.dropped = false;
+    if (was.m.i === i) was.m.el.style.transform = `translate(${(k & 7) * 100}%, ${(k >> 3) * 100}%)`; // back home
   };
   host.addEventListener('pointerup', up); host.addEventListener('pointercancel', up);
+  host.addEventListener('contextmenu', (e) => e.preventDefault());
   host.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); // no made-up click afterwards
   $('#chessView').addEventListener('click', () => {
     try { localStorage.setItem('vx.chessView', chessFlat() ? '3d' : '2d'); } catch {}
-    chess.cells = [];
+    chess.cells = []; chess.shape = null;
     if (chessFlat()) $('#chessTable').classList.remove('is3d', 'wait3d');
     else if (c3.view) $('#chessTable').classList.add('is3d');
     renderChess();
   });
+}
+
+// what a player has taken so far, and how far ahead it puts them
+export function chessTaken(st, side) {
+  const val = { q: 9, r: 5, b: 3, n: 3, p: 1 }, start = { q: 1, r: 2, b: 2, n: 2, p: 8 }, count = (col, k) => st.board.filter((p) => p && p.toLowerCase() === k && chessCol(p) === col).length;
+  const them = side === 'w' ? 'b' : 'w', worth = (col) => Object.keys(val).reduce((a, k) => a + val[k] * count(col, k), 0);
+  const promoted = Object.keys(val).reduce((a, k) => a + (k === 'p' ? 0 : Math.max(0, count(them, k) - start[k])), 0);
+  const html = Object.keys(val).reverse().map((k) => { const n = Math.max(0, start[k] - count(them, k) - (k === 'p' ? promoted : 0)); return n ? `<i>${`<u style='background-image:${pieceUrl(k, them)}'></u>`.repeat(n)}</i>` : ''; }).join('');
+  const up = worth(side) - worth(them);
+  return html || up > 0 ? `<span class="cTaken">${html}${up > 0 ? `<b>+${up}</b>` : ''}</span>` : '';
 }
 
 export function chessFeed(g) {
@@ -188,7 +291,7 @@ export function chessFeed(g) {
   for (let i = 0; i < g.moveList.length; i += 2) {
     rows.push(`<div class="row2"><span class="n">${i / 2 + 1}.</span><span>${ctx.esc(g.moveList[i].san || '')}</span><span>${ctx.esc(g.moveList[i + 1]?.san || '')}</span></div>`);
   }
-  return `<h4>Moves</h4>${rows.join('') || '<p class="empty">White moves first. Tap a piece, then where it goes.</p>'}`;
+  return `<h4>Moves</h4>${rows.join('') || '<p class="empty">White moves first. Tap a piece, then where it goes, or drag it.</p>'}`;
 }
 
 // ============================== LUDO ==============================

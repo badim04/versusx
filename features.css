@@ -228,14 +228,8 @@ body.playing { overscroll-behavior: none; overflow-anchor: none; }
 /* flat chess pieces (top view) */
 .cSq .cp { display: grid; place-items: center; width: 100%; height: 100%; }
 .chessPc { width: 94%; height: 94%; overflow: visible; }
-.chessPc path, .chessPc circle { stroke: #000; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
-.chessPc.w path, .chessPc.w circle { fill: #fff; }
-.chessPc.b path, .chessPc.b circle { fill: #2b2b2b; }
-.chessPc path.st, .chessPc path[fill=none] { fill: none !important; }
-.chessPc.b path.ln { stroke: #ececec; }
 .promoPick .cp { display: grid; place-items: center; }
 .promoPick .chessPc { width: 80%; height: 80%; }
-.chessPc.w path.eye { fill: #000; } .chessPc.b path.eye { fill: #ececec; stroke: #ececec; }
 
 .setHead { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 
@@ -941,3 +935,24 @@ main, .screen, .card, .pane, .stage > * { min-width: 0; }
 .resultGrid [data-act="slowmo"] { grid-column: 1 / -1; }
 @media (max-width: 345px) { .topRight { gap: 4px; } .topRight .iconBtn { width: 34px; height: 36px; } .walletChip { padding-left: 7px; } .wcBal { font-size: 12.5px; padding-right: 4px; } .walletChip .btn { width: 28px; } }
 .tRow [data-tcancel] { grid-column: 3; }
+
+/* ---------- chess, flat: squares below, pieces above that only slide (nothing else is redrawn) ---------- */
+.chessBoard { position: relative; touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.cMen { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.cMan { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; background: center / 96% no-repeat; will-change: transform; transition: transform .17s cubic-bezier(.25, .7, .3, 1), opacity .14s; }
+.cMan.fast { transition-duration: .05s; } .cMan.drag { transition: none; z-index: 9; filter: drop-shadow(0 5px 5px rgba(0, 0, 0, .4)); }
+.cMan.taken { opacity: 0; transition: opacity .1s .1s; } .cMan.born { animation: fadeIn .2s; } @keyframes fadeIn { from { opacity: 0; } }
+.cTrail { position: absolute; height: 6.8%; transform: rotate(var(--a)); transform-origin: 0 50%; border-radius: 99px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .6)); animation: cTrail .4s ease-out both; }
+.cTrail.b { background: linear-gradient(90deg, transparent, rgba(30, 28, 25, .5)); }
+@keyframes cTrail { 0% { clip-path: inset(0 100% 0 0); opacity: 1; } 40% { clip-path: inset(0 0 0 0); opacity: 1; } 100% { clip-path: inset(0 0 0 60%); opacity: 0; } }
+.cSq { cursor: pointer; } .cSq.sel { box-shadow: none; } .cSq.l.sel { background: #f5f682; } .cSq.d.sel { background: #b9ca43; }
+.cSq.pre.l { background: #f0907c; } .cSq.pre.d { background: #d26a50; } .cSq.over { box-shadow: inset 0 0 0 4px rgba(255, 255, 255, .85); }
+.cMoves { display: none; }
+.cTaken { display: inline-flex; align-items: center; margin-left: 7px; vertical-align: middle; gap: 3px; } .cTaken i { display: inline-flex; font-style: normal; } .cTaken u { width: 17px; height: 17px; margin-right: -8px; background: center / 100% no-repeat; filter: drop-shadow(0 0 .6px #fff) drop-shadow(0 0 .6px #fff); } .cTaken i { padding-right: 6px; } .cTaken b { font-size: 12px !important; color: var(--muted); }
+@media (max-width: 899px) and (orientation: portrait) {
+  body.playing .arena > .chess:not(.is3d) { width: 100vw; margin: 0 calc(50% - 50vw); gap: 0; }
+  body.playing .chess:not(.is3d) .chessBoard { border-radius: 0; margin: auto 0; width: min(100vw, 100dvh - 230px); align-self: center; }
+  .chess:not(.is3d) .cMoves { display: flex; gap: 4px; align-items: center; height: 32px; flex: none; padding: 0 10px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; font-size: 14px; background: rgba(0, 0, 0, .22); }
+  .cMoves::-webkit-scrollbar { display: none; } .cMoves i { font-style: normal; color: var(--muted); margin-left: 8px; } .cMoves b { font-weight: 700; padding: 3px 6px; border-radius: 6px; color: #d5dde3; } .cMoves b.on { background: #3f5463; color: #fff; }
+}
+@media (min-width: 900px) { .chess:not(.is3d) .chessBoard { width: min(100%, 600px, 100dvh - 150px); } .chess:not(.is3d) .viewBtn { position: static; justify-self: end; margin-top: 12px; } }
