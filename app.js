@@ -3085,7 +3085,7 @@ async function walletLogin() {
   } catch {
     return authError('Wallet connection was cancelled');
   }
-  send({ type: 'walletNonce', host: location.host });
+  send({ type: 'walletNonce', host: location.host, address: app.solPending.address });
 }
 async function walletSign(message) {
   const pend = app.solPending;
@@ -3273,9 +3273,9 @@ function renderWallet() {
   const rows = w.ledger.map((l) => `
     <div class="item"><span>${KINDS[l.kind] || l.kind}</span>
       <span class="${l.delta >= 0 ? 'win' : 'loss'}">${l.delta >= 0 ? '+' : '−'}${esc(assetFmt(l.asset || 'VX', Math.abs(l.delta)))}</span></div>`).join('');
-  const STATUS = { review: '⏳ In review', approved: '✅ Approved, paying soon', sent: '💸 Sent', rejected: '❌ Rejected (refunded)', failed: '⚠️ Failed (refunded)', cancelled: '↩️ Cancelled (refunded)' };
+  const STATUS = { review: '⏳ In review', approved: '✅ Approved, paying soon', sending: '📤 On its way', sent: '💸 Sent', rejected: '❌ Rejected (refunded)', failed: '⚠️ Failed (refunded)', cancelled: '↩️ Cancelled (refunded)' };
   const cashRows = (c.recent || []).map((x) => `
-    <div class="item"><span><b>${esc(assetFmt(x.asset, x.amount))}</b> → ${esc(x.destination)}<br><small class="muted">${STATUS[x.status] || x.status}${x.note ? ` · ${esc(x.note)}` : ''}</small></span>
+    <div class="item"><span><b>${esc(assetFmt(x.asset, x.amount))}</b> → ${esc(x.destination)}<br><small class="muted">${STATUS[x.status] || x.status}${x.note ? ` · ${esc(x.note)}` : ''}${x.tx && /^[1-9A-HJ-NP-Za-km-z]{40,100}$/.test(x.tx) ? ` · <a href="https://solscan.io/tx/${x.tx}${w.network === 'devnet' ? '?cluster=devnet' : ''}" target="_blank" rel="noopener">see it on Solana</a>` : ''}</small></span>
       ${x.status === 'review' ? `<button class="btn small ghost" data-cancelw="${esc(x.id)}">Cancel</button>` : ''}</div>`).join('');
   const usd = usdOf(w.balance);
   const tab = wform.tab;
@@ -3289,7 +3289,8 @@ function renderWallet() {
       <div class="tcPick"><button data-fway="agent" class="${wform.fWay === 'agent' ? 'on' : ''}">🤝 Through an agent</button><button data-fway="crypto" class="${wform.fWay !== 'agent' ? 'on' : ''}">🪙 Crypto</button></div>
       ${wform.fWay === 'agent' ? agentsHtml('buy') : `
       ${w.token.live
-        ? `<p class="muted">Send ${esc(w.token.symbol)} or USDC on Solana to your own wallet address. It shows up here within a minute.</p>
+        ? `${w.network === 'devnet' ? `<p class="warnBox">Test network (Solana devnet): send only test ${esc(w.token.symbol)} or test USDC, with your wallet set to Devnet. Real tokens sent here are lost.</p>` : ''}${w.depositsOff ? '<p class="warnBox">Deposits are paused while the team checks the token settings. Anything you send is safe and will be added.</p>' : ''}
+           <p class="muted">Send ${esc(w.token.symbol)} or USDC on Solana to your own wallet address. It shows up here within a minute.</p>
            <div class="field"><input readonly value="${esc(w.address || '')}" id="addrInput"><button class="btn small" data-act="copyAddr">Copy</button></div>`
         : `<p class="muted">Deposits open when the ${esc(w.token.symbol)} token launches: send ${esc(w.token.symbol)} or USDC to your own wallet address, or top up by bank transfer.</p>`}
       ${w.solWallet ? '' : '<p class="muted small">You can also sign in with a Solana wallet (Phantom, Solflare…) from your profile and send from it.</p>'}
@@ -3303,7 +3304,7 @@ function renderWallet() {
       <p class="muted" id="convQuote">${q ? `You get ≈ <b>${esc(q.out)}</b> · fee ${esc(money(q.fee, 'USD'))}` : 'Enter an amount to see the rate.'}</p>
       <button class="btn" data-act="convert">Convert</button>`,
     cashout: `
-      ${c.test ? '<p class="warnBox">Test server: cash-outs are recorded but nothing is really paid.</p>' : ''}
+      ${c.test ? '<p class="warnBox">Test server: cash-outs are recorded but nothing is really paid.</p>' : w.network === 'devnet' ? '<p class="warnBox">Test network (Solana devnet): cash-outs are paid in test tokens to a devnet wallet.</p>' : ''}
       <div class="tcPick"><button data-wasset="VX" class="${wform.wAsset === 'VX' ? 'on' : ''}">${esc(SYM())}</button><button data-wasset="USDC" class="${wform.wAsset === 'USDC' ? 'on' : ''}">USDC</button></div>
       <div class="field"><input id="wAmt" inputmode="decimal" placeholder="Amount in ${wform.wAsset === 'VX' ? esc(SYM()) : 'USDC'}" value="${esc(wform.wAmt)}">
         <button class="btn small ghost" data-act="wMax">Max</button></div>
@@ -4164,7 +4165,7 @@ document.addEventListener('click', async (e) => {
   if (t.dataset.stake !== undefined) {
     const n = Number(t.dataset.stake) || null;
     const w = app.wallet;
-    if (n && w?.maxStake != null && n > w.maxStake) return toast(`Your limit for now is ${vxWhole(w.maxStake)} per game. Play more ranked games to raise it.`);
+    if (n && w?.maxStake != null && n > w.maxStake) return toast(`Your limit for now is ${vxWhole(w.maxStake)} per game. Play ranked games against different players to raise it.`);
     if (n && !w?.signedIn) return openSignIn(() => { app.stake = n; renderMenu(); });
     app.stake = n;
     return renderMenu();
