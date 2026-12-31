@@ -115,7 +115,8 @@ let R = null;
 const stages = [];
 const Q_KEY = 'vx.q3d', Q_MAX = 2;
 // Sharpness: never below 1.5 dots per pixel on a phone, so text and edges stay crisp whatever the speed
-const RATIO = [1.5, 1.75, coarse ? 2 : 2];
+// (the top level draws at up to 2.75: on today's phone screens that is every dot the screen has)
+const RATIO = [1.5, 2, 2.75];
 function engine() {
   if (R) return R;
   let renderer;
@@ -183,6 +184,9 @@ function loop(ms) {
     const mid = R.slow.sort((a, b) => a - b)[45];
     R.slow.length = 0;
     if (mid > 1 / 32 && R.quality > 0) { R.quality--; st.fit(); try { localStorage.setItem(Q_KEY, R.quality); } catch {} }
+    // a phone that was slow once (a busy moment, a hot day) is not kept blurry for ever: when frames come easily, the
+    // picture sharpens again, one step a visit
+    else if (mid < 1 / 52 && R.quality < Q_MAX && !R.raised) { R.raised = true; R.quality++; st.fit(); try { localStorage.setItem(Q_KEY, R.quality); } catch {} }
   }
 }
 

@@ -20,6 +20,7 @@ function goNow(g, rules, move, fix) {
   return true;
 }
 const $ = (s) => document.querySelector(s);
+const buzz = (p) => { try { navigator.vibrate?.(p); } catch {} };
 const send = (move) => ctx.send({ type: 'move', matchId: ctx.app.game.id, move });
 const game = () => ctx.app.game;
 const mineNow = (g) => g && !g.ended && !g.pending && g.state.turn === g.you;
@@ -308,7 +309,7 @@ const turnN = (f, p, n) => { for (let i = 0; i < n; i++) p = f(p); return p; };
 const TRACK = [0, 1, 2, 3].flatMap((q) => Q0.map((c) => turnN(rotC, c, q)));
 const HOMECOL = (q) => [1, 2, 3, 4, 5].map((x) => turnN(rotC, [x, 7], q));
 const YARD = (q) => [[2, 2], [4, 2], [2, 4], [4, 4]].map((p) => turnN(rotP, p, q));
-const FINISH = (q, i) => turnN(rotP, [6.3 + (i % 2) * 0.5, 7.1 + Math.floor(i / 2) * 0.8], q);
+const FINISH = (q, i) => turnN(rotP, [6.32, 6.75 + i * 0.5], q);
 const center = ([x, y]) => [x + 0.5, y + 0.5];
 function tokenPoint(q, p, i) {
   if (p === -1) return YARD(q)[i % 4];
@@ -320,6 +321,7 @@ function tokenPoint(q, p, i) {
 const quarterOf = (st, side, i) => (st.colors ? st.colors[side][Math.floor(i / st.per)] : st.quarter[side]);
 const colorNames = (st, side) => (st.colors?.[side] || [st.quarter[side]]).map((q) => ORDER[q][0].toUpperCase() + ORDER[q].slice(1)).join(' + ');
 const diceText = (n) => (Array.isArray(n) ? `${n[0]} and ${n[1]}` : String(n));
+const star = (cx, cy, R = 0.34, r = 0.15) => Array.from({ length: 10 }, (_, k) => { const a = -Math.PI / 2 + k * Math.PI / 5, d = k % 2 ? r : R; return `${(cx + Math.cos(a) * d).toFixed(3)},${(cy + Math.sin(a) * d).toFixed(3)}`; }).join(' ');
 function ludoBoard() {
   // the classic printed board: white track, bright yards with white token spots, coloured home lanes
   const parts = [`<defs>${ORDER.map((c) => `<radialGradient id="lg-${c}" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${LCOL[c]}"/><stop offset="1" stop-color="${LCOL[c]}"/></radialGradient>`).join('')}</defs>`,
@@ -339,9 +341,10 @@ function ludoBoard() {
   }
   TRACK.forEach(([x, y], i) => {
     if (i % 13 !== 0) parts.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="#ffffff" stroke="#5f5f5f" stroke-width=".035"/>`);
-    if (i % 13 === 8) parts.push(`<text x="${x + 0.5}" y="${y + 0.8}" text-anchor="middle" font-size=".85" fill="#9e9e9e">★</text>`);
+    if (i % 13 === 8) parts.push(`<polygon points="${star(x + 0.5, y + 0.52)}" fill="#c9ced6" stroke="#8d949e" stroke-width=".03" stroke-linejoin="round"/>`);
+    if (i % 13 === 0) parts.push(`<polygon points="${star(x + 0.5, y + 0.52)}" fill="none" stroke="rgba(255,255,255,.85)" stroke-width=".05" stroke-linejoin="round"/>`);
   });
-  parts.push('<rect x=".05" y=".05" width="14.9" height="14.9" rx=".3" fill="none" stroke="#2e7d32" stroke-width=".12"/>');
+  parts.push('<rect x=".06" y=".06" width="14.88" height="14.88" rx=".3" fill="none" stroke="#14222c" stroke-width=".12"/>');
   return parts.join('');
 }
 const ludo = { shown: 0, anim: null };
@@ -353,6 +356,8 @@ export function renderLudo(fresh) {
     $('#ludoBoard').innerHTML = `<g id="lBase">${ludoBoard()}</g><g id="lTokens"></g>`;
     $('#ludoBoard').dataset.ready = '1';
   }
+  // your own yard sits at the bottom left, nearest your thumb, whichever colour you were given
+  $('#ludoBoard').style.transform = `rotate(${((3 - (st.quarter[g.you] ?? 3) + 4) % 4) * 90}deg)`;
   const lastMove = st.log.at(-1)?.action === 'move' ? st.log.at(-1) : null; // only a move that just happened walks
   const animate = lastMove && g.ludoPly != null && st.ply > g.ludoPly && !reduce;
   g.ludoPly = st.ply;
@@ -367,17 +372,7 @@ export function renderLudo(fresh) {
   if (g.ludoPickFor != null && !(mine && st.phase === 'move')) g.ludoPickFor = null;
   // the die (or both dice) picked in the tray: forget it once it's used or the turn moves on
   if (g.ludoDie != null && !(mine && st.phase === 'move' && (st.options || []).some((o) => o.die === g.ludoDie))) g.ludoDie = null;
-  ludo3d({
-    tokens: tokenList(), turn: (3 - (st.quarter[g.you] ?? 3) + 4) % 4, canRoll: mine && st.phase === 'roll', dieColor: LCOL[ORDER[st.quarter[st.turn]]],
-    face: shown, used: st.dice ? st.used : [false, false], rolled,
-    moving: animate ? movePath(lastMove) : null,
-  });
-  const dice = $('#ludoDice');
-  dice.innerHTML = shown.map((n, d) => `<span class="${st.dice && st.used?.[d] ? 'usedDie' : ''}">${dieFace(n)}</span>`).join('');
-  if (!g.pending) dice.classList.remove('rolling');
-  dice.disabled = !(mine && st.phase === 'roll');
-  dice.classList.toggle('ready', mine && st.phase === 'roll');
-  dice.style.setProperty('--c', LCOL[ORDER[st.quarter[st.turn]]]);
+  ludoDiceShow(shown, { rolled, used: st.dice ? st.used : [false, false], canRoll: mine && st.phase === 'roll', color: LCOL[ORDER[st.quarter[st.turn]]], waiting: !!g.pending });
   const myCol = ORDER[st.quarter[g.you]];
   const last = st.log.at(-1);
   const who = (s) => (s === g.you ? 'You' : ctx.nameOf(g, s));
@@ -422,61 +417,106 @@ function movePath(m) {
   return { key: `${m.side}:${m.token}`, pts: steps.map((p) => tokenPoint(q, p, m.token)), captured: m.captured.map((c) => `${c.side}:${c.token}`) };
 }
 
-// The 3D table (loaded the first time Ludo is shown). Without WebGL the flat board stays.
-const l3 = { view: null, loading: null, failed: false };
-function ludo3d(data) {
-  if (l3.failed) return;
-  if (l3.view) return l3.view.set(data);
-  l3.loading ||= ctx.sure(() => import('/versusx/ludo-3d.js'))
-    .then((m) => m.createLudo($('#ludo3d'), {
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 15 15" width="2048" height="2048">${ludoBoard()}</svg>`,
-      onRoll: ludoRoll,
-      onToken: ludoPick,
-    }))
-    .then((v) => {
-      l3.view = v;
-      l3.failed = !v;
-      $('#ludoTable').classList.toggle('is3d', !!v && ctx.wants3d('ludo'));
-      if (v && game()?.game === 'ludo') v.set({ ...data, moving: null, rolled: false, tokens: tokenList() });
-    })
-    .catch((e) => { console.warn('3D Ludo unavailable', e); l3.failed = true; $('#ludoTable').classList.remove('is3d', 'wait3d'); });
+// ---- the dice: two real cubes in the middle of the board. They are thrown up, tumble and land on the numbers
+// the server rolled. Each die turns its own way and for its own time, so no two throws look alike.
+const FACE_AT = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] }; // cube turn that brings a face to the front
+const diceMem = { at: [[0, 0], [0, 0]], face: [0, 0], anims: [] };
+const pipsSvg = (n) => `<svg viewBox="0 0 30 30">${(PIPS[n] || []).map(([x, y]) => `<circle cx="${7.5 + x * 7.5}" cy="${7.5 + y * 7.5}" r="${n === 1 ? 3.6 : 2.9}" fill="${n === 1 ? '#e53935' : '#16222c'}"/>`).join('')}</svg>`;
+function ludoDiceShow(shown, { rolled, used, canRoll, color, waiting }) {
+  const box = $('#ludoDice');
+  if (!box.dataset.ready) {
+    box.dataset.ready = '1';
+    box.innerHTML = [0, 1].map((d) => `<span class="die3" data-d="${d}"><i class="dieShadow"></i><span class="dieLift"><span class="cube">${[1, 2, 3, 4, 5, 6].map((n) => `<b class="f f${n}">${pipsSvg(n)}</b>`).join('')}</span></span></span>`).join('') + '<em class="diceTap">TAP</em>';
+  }
+  const size = Math.max(22, Math.round($('#ludoBoard').getBoundingClientRect().width * 0.092));
+  box.style.setProperty('--s', `${size}px`);
+  box.style.setProperty('--c', color);
+  box.disabled = !canRoll;
+  box.classList.toggle('ready', canRoll && !waiting);
+  [...box.querySelectorAll('.die3')].forEach((die, d) => {
+    const n = shown[d] || diceMem.face[d] || (d ? 5 : 6), [tx, ty] = FACE_AT[n];
+    const cube = die.querySelector('.cube'), lift = die.querySelector('.dieLift'), shade = die.querySelector('.dieShadow');
+    die.classList.toggle('used', !!used[d]);
+    const rest = `rotateX(${tx}deg) rotateY(${ty}deg)`;
+    if (rolled && shown[d]) {
+      diceMem.anims[d]?.forEach((a) => a.cancel());
+      const [fx, fy] = diceMem.at[d], dir = d ? -1 : 1, ms = 900 + d * 140 + Math.random() * 120;
+      const sx = tx + dir * 360 * (2 + Math.floor(Math.random() * 2)), sy = ty - dir * 360 * (2 + Math.floor(Math.random() * 2));
+      const drift = (d ? 1 : -1) * size * (0.1 + Math.random() * 0.25), up = size * (1 + Math.random() * 0.35), tilt = (Math.random() * 50 - 25).toFixed(0);
+      cube.style.transform = rest;
+      diceMem.anims[d] = [
+        cube.animate([{ transform: `rotateX(${fx}deg) rotateY(${fy}deg)` }, { transform: `rotateX(${sx}deg) rotateY(${sy}deg)` }], { duration: ms, easing: 'cubic-bezier(.16,.72,.3,1)' }),
+        lift.animate([
+          { transform: 'translate3d(0,0,0) rotate(0deg) scale(1)', easing: 'cubic-bezier(.2,.7,.4,1)' },
+          { transform: `translate3d(${drift}px,${-up}px,0) rotate(${tilt}deg) scale(1.55)`, offset: 0.34, easing: 'cubic-bezier(.5,0,.8,.4)' },
+          { transform: `translate3d(${drift * 0.5}px,0,0) rotate(${-tilt / 3}deg) scale(1)`, offset: 0.66, easing: 'cubic-bezier(.2,.7,.4,1)' },
+          { transform: `translate3d(${drift * 0.2}px,${-up * 0.2}px,0) rotate(0deg) scale(1.1)`, offset: 0.8, easing: 'cubic-bezier(.5,0,.8,.4)' },
+          { transform: 'translate3d(0,0,0) rotate(0deg) scale(1)', offset: 0.92 },
+          { transform: 'translate3d(0,0,0) rotate(0deg) scale(1)' },
+        ], { duration: ms }),
+        shade.animate([{ transform: 'scale(1)', opacity: 0.45 }, { transform: 'scale(.55)', opacity: 0.16, offset: 0.34 }, { transform: 'scale(1)', opacity: 0.45, offset: 0.66 }, { transform: 'scale(.9)', opacity: 0.35, offset: 0.8 }, { transform: 'scale(1)', opacity: 0.45 }], { duration: ms }),
+      ];
+      setTimeout(() => { if (game()?.game === 'ludo') { ctx.sound('bump'); buzz(12); } }, ms * 0.66); // the landing
+    } else if (!diceMem.anims[d]?.some((a) => a.playState === 'running')) cube.style.transform = rest;
+    diceMem.at[d] = [tx, ty]; diceMem.face[d] = n;
+  });
 }
 
+// ---- the tokens: one drawing each, kept for the whole game, so every change of place is a smooth slide or hop
+const tokenBody = (q) => { const c = ORDER[q]; return `<circle r=".66" fill="transparent"/><circle r=".6" fill="none" stroke="#fff" stroke-width=".1" class="ring"/><g class="lBody"><ellipse cy=".13" rx=".42" ry=".35" fill="rgba(0,0,0,.32)"/><circle r=".44" fill="#fff"/><circle r=".37" fill="url(#lg-${c})" stroke="rgba(0,0,0,.35)" stroke-width=".05"/><circle r=".17" fill="rgba(255,255,255,.92)"/><circle r=".1" fill="${LCOL[c]}"/><ellipse cx="-.14" cy="-.17" rx=".12" ry=".07" fill="#fff" opacity=".85" transform="rotate(-35 -.14 -.17)"/></g>`; };
+const STEP_MS = 200;
+const putToken = (el, x, y, small) => { el.style.transform = `translate(${x}px, ${y}px) scale(${small ? 0.7 : 1})`; };
 function drawTokens(moving) {
-  const g = game();
-  const bits = [];
-  for (const { side, i, x, y, col, q, can } of tokenList()) {
-    {
-      bits.push(`<g class="lTok ${can ? 'can' : ''}" data-ltoken="${can ? i : ''}" data-side="${side}" data-i="${i}" transform="translate(${x},${y})">
-        ${can ? '<circle r=".62" fill="none" stroke="#1a2c38" stroke-width=".09" class="ring"/>' : ''}
-        <circle cy=".08" r=".44" fill="rgba(0,0,0,.25)"/><circle r=".42" fill="url(#lg-${ORDER[q]})" stroke="#ffffff" stroke-width=".09"/><circle cx="-.13" cy="-.15" r=".1" fill="#fff" opacity=".8"/></g>`);
-    }
+  const g = game(), st = g.state, host = $('#lTokens'), list = tokenList();
+  const key = `${g.id}:${list.length}`;
+  if (host.dataset.key !== key) {
+    host.dataset.key = key;
+    clearTimeout(ludo.anim);
+    host.innerHTML = list.map((t) => `<g class="lTok now" data-side="${t.side}" data-i="${t.i}">${tokenBody(t.q)}</g>`).join('');
   }
-  $('#lTokens').innerHTML = bits.join('');
-  if (!moving) return;
-  // walk the moved token square by square, then send captured tokens home
-  const st = g.state, q = quarterOf(st, moving.side, moving.token);
-  const el = $(`#lTokens [data-side="${moving.side}"][data-i="${moving.token}"]`);
+  const els = Object.fromEntries([...host.children].map((el) => [`${el.dataset.side}:${el.dataset.i}`, el]));
+  const home = (t) => st.tokens[t.side][t.i] === 56;
+  const walk = moving ? movePath(moving) : null;
+  for (const t of list) {
+    const el = els[t.key];
+    el.classList.toggle('can', t.can);
+    el.dataset.ltoken = t.can ? t.i : '';
+    if (walk && (t.key === walk.key || walk.captured.includes(t.key))) continue; // these two are placed by the walk below
+    putToken(el, t.x, t.y, home(t));
+  }
+  requestAnimationFrame(() => { for (const el of host.children) el.classList.remove('now'); }); // first placing: no slide
+  // tokens that can move sit on top, so a tap always finds them
+  for (const t of list) if (t.can) host.appendChild(els[t.key]);
+  if (!walk) return;
+  // walk the moved token square by square (a little hop on each), then send what it ate back home
+  const el = els[walk.key], pts = walk.pts, at = Object.fromEntries(list.map((t) => [t.key, t]));
   if (!el) return;
-  const steps = moving.from === -1 ? [-1, 0] : Array.from({ length: moving.to - moving.from + 1 }, (_, k) => moving.from + k);
-  if (moving.home) steps.push(56);
-  const pts = steps.map((p) => tokenPoint(q, p, moving.token));
-  let k = 0;
-  const hit = moving.captured.map((c) => $(`#lTokens [data-side="${c.side}"][data-i="${c.token}"]`)).filter(Boolean);
+  const hit = walk.captured.map((k) => els[k]).filter(Boolean);
   const target = pts[moving.home ? pts.length - 2 : pts.length - 1];
-  hit.forEach((h) => h.setAttribute('transform', `translate(${target[0]},${target[1]})`));
-  clearInterval(ludo.anim);
-  el.setAttribute('transform', `translate(${pts[0][0]},${pts[0][1]})`);
-  ludo.anim = setInterval(() => {
+  for (const h of hit) { h.classList.add('now'); putToken(h, target[0], target[1]); }
+  host.appendChild(el);
+  el.classList.add('now'); putToken(el, pts[0][0], pts[0][1]);
+  let k = 0;
+  clearTimeout(ludo.anim);
+  const done = () => { el.classList.remove('walking'); const t = at[walk.key]; putToken(el, t.x, t.y, home(t)); };
+  const step = () => {
     k++;
+    if (game() !== g) return;
     if (k >= pts.length) {
-      clearInterval(ludo.anim);
-      if (hit.length) { ctx.sound('capture'); setTimeout(() => drawTokens(null), 250); } else drawTokens(null);
-      return;
+      if (!hit.length) return done();
+      ctx.sound('capture'); buzz([30, 40, 60]);
+      for (const h of hit) { const t = at[`${h.dataset.side}:${h.dataset.i}`]; h.classList.remove('now'); h.classList.add('eaten'); putToken(h, t.x, t.y); setTimeout(() => h.classList.remove('eaten'), 650); }
+      return done();
     }
-    el.setAttribute('transform', `translate(${pts[k][0]},${pts[k][1]})`);
+    el.classList.remove('now'); el.classList.add('walking');
+    const last = k === pts.length - 1, jump = moving.home && last; // it ate a token: one long flight home
+    el.style.transitionDuration = jump ? '.55s' : '';
+    putToken(el, pts[k][0], pts[k][1], jump);
+    el.querySelector('.lBody').animate([{ transform: 'scale(1)' }, { transform: `scale(${jump ? 1.7 : 1.32})`, offset: 0.45 }, { transform: 'scale(1)' }], { duration: jump ? 550 : STEP_MS, easing: 'ease-out' });
     ctx.sound('move');
-  }, 260);
+    ludo.anim = setTimeout(step, jump ? 560 : STEP_MS);
+  };
+  ludo.anim = setTimeout(step, 60);
 }
 
 // You tapped a token: with one way to move it, it goes; with more (die 1, die 2, or both), you choose.
@@ -529,8 +569,8 @@ function ludoRoll() {
   if (!mineNow(g) || g.state.phase !== 'roll') return;
   g.pending = true;
   const d = $('#ludoDice');
-  d.classList.add('rolling'); // until the numbers are in (renderLudo)
-  l3.view?.shake();
+  d.classList.remove('ready');
+  for (const die of d.querySelectorAll('.dieLift')) die.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22) rotate(8deg)' }, { transform: 'scale(1.1) rotate(-6deg)' }], { duration: 260, easing: 'ease-out' });
   ctx.sound('card');
   send({ action: 'roll' });
 }
@@ -600,8 +640,10 @@ function drawPool3d() {
     inHand: mine && !!st.ballInHand, calling: mine && st.onEight, called: pool.call,
   });
   p3.view.mode(poolCamMode());
-  const topNow = poolCamMode() === 'top', placing = mine && !!st.ballInHand && topNow;
-  $('#poolCam').textContent = placing ? '✓ Aim from here' : topNow ? '🎱 Cue view' : st.ballInHand ? '✥ Move the ball' : '⬆ Top view';
+  // ball in hand: the button only ever says what it will do next (it used to say "Aim from here" while the table
+  // was really waiting for a called pocket, and pressing it went round in circles)
+  const topNow = poolCamMode() === 'top', placing = mine && !!st.ballInHand && !pool.placed;
+  $('#poolCam').textContent = placing ? '✓ Aim from here' : mine && st.ballInHand ? '✥ Move the ball' : topNow ? '🎱 Cue view' : '⬆ Top view';
   $('#poolCam').classList.toggle('hidden', !mine); // only useful while it's your shot
   $('#poolCam').classList.toggle('go', placing);
   $('#poolFine').classList.toggle('off', !mine || poolCamMode() !== 'aim');
@@ -770,6 +812,7 @@ export function renderPool() {
   }
   const myTurnNow = g.poolPly !== st.ply && mineNow(g) && st.broken;
   if (g.poolPly !== st.ply && mineNow(g)) pool.topView = false;
+  if (g.poolPly !== st.ply) { pool.cue = null; pool.placed = false; } // a new shot: never keep where the white ball was put last time
   g.poolPly = st.ply;
   if (st.ballInHand && !pool.cue) {
     pool.placed = !st.broken; // the break: the ball is on its spot already, go straight to the cue (Top view moves it)
@@ -825,7 +868,7 @@ function poolText() {
   $('#poolInfo').textContent = g.ended || st.result ? 'Game over'
     : !mine ? (!st.broken ? `${ctx.nameOf(g, st.turn)} is breaking…` : st.opponentInHand ? `${ctx.nameOf(g, st.turn)} has ball in hand…` : `${ctx.nameOf(g, st.turn)} is shooting…`)
     : st.ballInHand && !(pool3dOn() && pool.placed) ? `Ball in hand: drag the white ball${st.ballInHand === 'kitchen' ? ' (behind the line)' : ''}${pool3dOn() ? ' and let go: then you aim from behind it' : ', then aim and shoot'}`
-    : st.onEight ? (pool.call == null ? 'On the 8: tap the pocket you are calling, then aim and shoot' : 'Pocket called. Aim at the 8 and shoot (tap another pocket to change)')
+    : st.onEight ? (pool.call == null ? (st.ballInHand ? 'Ball placed. Now tap the pocket you are calling for the 8' : 'On the 8: tap the pocket you are calling, then aim and shoot') : 'Pocket called. Aim at the 8 and shoot (tap another pocket to change)')
     : pool3dOn() ? (poolCamMode() === 'aim' ? 'Slide to aim, roll the wheel on the left to fine-tune · pull the cue down and let go' : 'Drag on the table to aim · pull the cue down to shoot')
     : 'Drag on the table to aim · set power · Shoot';
   status(g.ended ? 'Game over' : mine ? (st.broken ? 'Your shot' : 'Your break') : 'Their shot', mine);
@@ -845,13 +888,14 @@ function pool3dDown(e) {
   if (!pool3dOn() || !mineNow(g) || pool.frames) return;
   const st = g.state, mode = p3.view.getMode();
   try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-  if (st.onEight && mode === 'top') {
+  const placing = !!st.ballInHand && !pool.placed && mode === 'top';
+  if (st.onEight && mode === 'top' && !placing) { // the pocket is called once the white ball is down
     const i = p3.view.pocketAt(e);
     if (i >= 0) { pool.call = i; ctx.sound('move'); poolText(); return drawPool(); }
   }
   const p = p3.view.tableAt(e);
   const cue = st.ballInHand ? pool.cue : st.balls.find((b) => b.n === 0);
-  if (st.ballInHand && mode === 'top' && p && cue && (p.x - cue.x) ** 2 + (p.y - cue.y) ** 2 < (PR * 4) ** 2) pool.drag = 'cue';
+  if (placing && p && cue) pool.drag = 'cue'; // touch anywhere on the table: the white ball goes there
   else pool.drag = mode === 'aim' ? 'turn' : 'aim';
   pool.lastX = e.clientX;
   pool3dMove(e);

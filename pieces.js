@@ -57,6 +57,7 @@ export function renderPieces() {
       ctx.sound('capture'); buzz([25, 30, 50]); ctx.bigPop(`+${L.points}`);
       clearRow(S, L.i); S.flip = L.i;
       if (L.first && !L.all) ctx.toast('First to build it: +10');
+      if (L.all && L.speed) ctx.toast(`All six with ${L.speed}s to spare: +${L.speed} for speed`);
       if (S.sel === L.i) nextRow(g, S);
     } else {
       ctx.sound('bump'); buzz(60);
@@ -154,7 +155,7 @@ function hint() {
 export function piecesFeed(g) {
   const st = g.state, o = opp(g);
   const list = st.clues.map((c, i) => `<div class="pcItem ${c.mine ? 'mine' : ''}"><span>${esc(c.clue)}</span><em>${c.mine || st.result ? esc(c.parts.join('').toUpperCase()) : st.got[o][i] ? `${esc(ctx.nameOf(g, o))} has it` : '·'}</em></div>`).join('');
-  return `<h4>${esc(st.icon)} ${esc(st.themeName)}</h4>${list}<h4 style="margin-top:10px">How it works</h4><p class="empty">Drag the pieces into the slots to build each answer, or tap a piece to drop it into the row you picked. A full row is checked by itself. +10 a piece, +10 for building a word first, +20 for finishing first. Wrong word −5. 💡 puts the next piece in for 10 points.</p>`;
+  return `<h4>${esc(st.icon)} ${esc(st.themeName)}</h4>${list}<h4 style="margin-top:10px">How it works</h4><p class="empty">Drag the pieces into the slots to build each answer, or tap a piece to drop it into the row you picked. A full row is checked by itself. +10 a piece, +10 for building a word first, +20 for finishing first plus a point for every second left, so be quick. Wrong word −5. 💡 puts the next piece in for 10 points.</p>`;
 }
 
 export function initPieces(c) {

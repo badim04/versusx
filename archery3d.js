@@ -77,15 +77,15 @@ export async function createArchery3d(host) {
   }
 
   // the target: a straw boss on a wooden stand with the printed face
-  const face = canvasTexture(512, 512, (x, w, h) => {
+  const face = canvasTexture(1024, 1024, (x, w, h) => {
     x.fillStyle = '#f4efe2'; x.fillRect(0, 0, w, h);
     const cols = ['#ffffff', '#ffffff', '#1d1d1d', '#1d1d1d', '#2f7de1', '#2f7de1', '#e2343b', '#e2343b', '#f2c418', '#f2c418'];
     for (let i = 0; i < 10; i++) {
       x.beginPath(); x.arc(w / 2, h / 2, ((10 - i) / 10) * w * 0.47, 0, Math.PI * 2);
       x.fillStyle = cols[i]; x.fill();
-      x.lineWidth = 2; x.strokeStyle = i === 2 || i === 3 ? '#ffffff' : '#1d1d1d'; x.stroke();
+      x.lineWidth = 4; x.strokeStyle = i === 2 || i === 3 ? '#ffffff' : '#1d1d1d'; x.stroke();
     }
-    x.strokeStyle = '#1d1d1d'; x.lineWidth = 2; x.beginPath(); x.moveTo(w / 2 - 8, h / 2); x.lineTo(w / 2 + 8, h / 2); x.moveTo(w / 2, h / 2 - 8); x.lineTo(w / 2, h / 2 + 8); x.stroke();
+    x.strokeStyle = '#1d1d1d'; x.lineWidth = 4; x.beginPath(); x.moveTo(w / 2 - 16, h / 2); x.lineTo(w / 2 + 16, h / 2); x.moveTo(w / 2, h / 2 - 16); x.lineTo(w / 2, h / 2 + 16); x.stroke();
   });
   const target = new THREE.Group();
   const boss = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.45, 0.35), [
@@ -107,20 +107,29 @@ export async function createArchery3d(host) {
   target.position.set(0, 1.95, -DIST);
   scene.add(target);
 
-  // arrows: a thin shaft, a point and coloured fletching
-  const shaftGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.75, 6);
-  shaftGeo.rotateX(Math.PI / 2); shaftGeo.translate(0, 0, 0.375);
-  const fletchGeo = new THREE.PlaneGeometry(0.05, 0.12);
+  // arrows you can see from the line: a carbon shaft, a steel point, a bright nock and three big feathers
+  const shaftGeo = new THREE.CylinderGeometry(0.0115, 0.0115, 0.8, 10);
+  shaftGeo.rotateX(Math.PI / 2); shaftGeo.translate(0, 0, 0.4);
+  const tipGeo = new THREE.ConeGeometry(0.017, 0.07, 10);
+  tipGeo.rotateX(-Math.PI / 2); tipGeo.translate(0, 0, -0.03);
+  const nockGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.035, 8);
+  nockGeo.rotateX(Math.PI / 2); nockGeo.translate(0, 0, 0.81);
+  const fletchGeo = new THREE.PlaneGeometry(0.062, 0.17);
+  fletchGeo.translate(0.031, 0, 0); // each feather stands out from the shaft
+  const shaftMat = new THREE.MeshStandardMaterial({ color: '#1c1c20', roughness: 0.35, metalness: 0.4 });
+  const tipMat = new THREE.MeshStandardMaterial({ color: '#c9ced6', roughness: 0.25, metalness: 0.9 });
   function makeArrow(col) {
-    const a = new THREE.Group();
-    const shaft = new THREE.Mesh(shaftGeo, new THREE.MeshStandardMaterial({ color: '#6b4a2a' }));
-    a.add(shaft);
+    const a = new THREE.Group(), spin = new THREE.Group();
+    const shaft = new THREE.Mesh(shaftGeo, shaftMat); shaft.castShadow = true;
+    const feather = new THREE.MeshStandardMaterial({ color: col, side: THREE.DoubleSide, roughness: 0.7, emissive: col, emissiveIntensity: 0.25 });
+    spin.add(shaft, new THREE.Mesh(tipGeo, tipMat), new THREE.Mesh(nockGeo, feather));
     for (let k = 0; k < 3; k++) {
-      const f = new THREE.Mesh(fletchGeo, new THREE.MeshStandardMaterial({ color: col, side: THREE.DoubleSide }));
-      f.position.z = 0.68; f.rotation.set(Math.PI / 2, 0, (k * Math.PI * 2) / 3);
+      const f = new THREE.Mesh(fletchGeo, feather);
+      f.position.z = 0.7; f.rotation.set(Math.PI / 2, 0, (k * Math.PI * 2) / 3);
       f.rotation.order = 'ZXY';
-      a.add(f);
+      spin.add(f);
     }
+    a.add(spin); a.userData.spin = spin;
     return a;
   }
   // where a hit lands on the face (game units: 10 = the edge, y down)
@@ -146,47 +155,88 @@ export async function createArchery3d(host) {
     return out;
   };
 
-  // the bow, held upright at the right edge of the view, curving towards the target, an arrow on the string
+  // the bow: a recurve held upright in front of you, a little to the right. A coloured riser with a grip, two wooden
+  // limbs, and a string that comes back to a point at your fingers as you draw, the arrow with it.
   const bowGroup = new THREE.Group();
-  const BOW_R = 0.7, ARC = Math.PI * 0.55;
-  const limb = new THREE.Mesh(new THREE.TorusGeometry(BOW_R, 0.022, 10, 48, ARC), new THREE.MeshStandardMaterial({ map: woodTexture('dark'), roughness: 0.5 }));
+  const BOW_R = 0.78, ARC = Math.PI * 0.56;
+  const chord = BOW_R * Math.cos(ARC / 2); // how far behind the bow's middle the string runs
+  const limbMat = new THREE.MeshStandardMaterial({ map: woodTexture('dark'), roughness: 0.4 });
+  const limb = new THREE.Mesh(new THREE.TorusGeometry(BOW_R, 0.026, 12, 64, ARC), limbMat);
   limb.rotation.set(0, Math.PI / 2, -ARC / 2); // the arc stands in the up/forward plane, bulging towards the target
   limb.rotation.order = 'YXZ';
-  const chord = BOW_R * Math.cos(ARC / 2); // how far behind the bow's middle the string runs
   limb.position.z = chord;
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.16, 10), new THREE.MeshStandardMaterial({ color: '#1f1a16', roughness: 0.8 }));
+  limb.castShadow = true;
+  const riserMat = new THREE.MeshStandardMaterial({ color: '#c62828', roughness: 0.3, metalness: 0.5 });
+  const riser = new THREE.Mesh(new THREE.TorusGeometry(BOW_R, 0.04, 12, 24, ARC * 0.34), riserMat);
+  riser.rotation.set(0, Math.PI / 2, -ARC * 0.17); riser.rotation.order = 'YXZ'; riser.position.z = chord;
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.17, 12), new THREE.MeshStandardMaterial({ color: '#17130f', roughness: 0.9 }));
   grip.position.z = chord - BOW_R;
-  const stringLen = 2 * BOW_R * Math.sin(ARC / 2);
-  const string = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, stringLen, 4), new THREE.MeshBasicMaterial({ color: '#e8e2d2' }));
+  const rest = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.008, 0.03), new THREE.MeshStandardMaterial({ color: '#d8d8d8', metalness: 0.8, roughness: 0.3 }));
+  rest.position.set(-0.03, 0.018, chord - BOW_R + 0.03);
+  const tipY = BOW_R * Math.sin(ARC / 2);
+  const stringMat = new THREE.MeshBasicMaterial({ color: '#f3eedd' });
+  const stringGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 1, 5);
+  const strings = [new THREE.Mesh(stringGeo, stringMat), new THREE.Mesh(stringGeo, stringMat)];
+  const UP = new THREE.Vector3(0, 1, 0), sa = new THREE.Vector3(), sb = new THREE.Vector3();
+  const stretch = (mesh, a, b) => { // a thin cylinder from a to b
+    sb.subVectors(b, a); const len = sb.length();
+    mesh.position.copy(a).addScaledVector(sb, 0.5); mesh.scale.set(1, len, 1);
+    mesh.quaternion.setFromUnitVectors(UP, sb.normalize());
+  };
+  const nockAt = new THREE.Vector3();
+  const setString = (z) => { nockAt.set(0, 0.018, z); stretch(strings[0], sa.set(0, tipY, 0), nockAt); stretch(strings[1], sa.set(0, -tipY, 0), nockAt); };
+  setString(0);
   const nocked = makeArrow('#2e7d32');
-  nocked.position.z = -0.75; // tip forward, tail on the string
-  bowGroup.add(limb, grip, string, nocked);
+  nocked.position.set(0, 0.018, -0.8); // tip forward, tail on the string
+  bowGroup.add(limb, riser, grip, rest, ...strings, nocked);
   camera.add(bowGroup);
   scene.add(camera);
+  // a short streak behind the arrow in flight, so the eye can follow it down the range
+  const TRAIL = 14, trailMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false });
+  const trail = new THREE.Group();
+  for (let i = 0; i < TRAIL; i++) trail.add(new THREE.Mesh(dotGeo, trailMat));
+  trail.visible = false;
+  scene.add(trail);
 
+  let baseFov = 48;
+  const CANT = -0.24;
   function fitCamera() {
     const aspect = camera.aspect || 0.75;
-    camera.fov = aspect < 0.8 ? 52 : 42;
+    baseFov = aspect < 0.8 ? 52 : 42;
+    camera.fov = baseFov;
     camera.updateProjectionMatrix();
     camera.position.set(0, 1.7, 4.5);
     camera.lookAt(0, 1.95, -DIST);
-    bowGroup.position.set(aspect < 0.8 ? 0.36 : 0.62, -0.18, -0.95);
-    bowGroup.rotation.set(0, -0.12, 0);
+    // seen a little from the side, canted like a held bow, so its whole curve and the arrow are in the picture
+    bowGroup.position.set(aspect < 0.8 ? 0.3 : 0.55, -0.3, -1.25);
+    bowGroup.rotation.set(0, 0.42, CANT);
+    bowGroup.scale.setScalar(0.74);
   }
   st.onFit = fitCamera;
   fitCamera();
 
   let flight = null, drawn = 0, aimingNow = false, last = null, aimPt = null, back2 = 0;
   const HOME = new THREE.Vector3(0, 1.7, 4.5), LOOK = new THREE.Vector3(0, 1.95, -DIST);
-  const FLY_MS = 1250, HOLD_MS = 1500, RETURN_MS = 700;
+  const FLY_MS = 1050, HOLD_MS = 1500, RETURN_MS = 700, DRAW = 0.36;
+  let kick = 0, thud = 0;
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), look = new THREE.Vector3().copy(LOOK);
   st.frame((dt, now) => {
     // pulling the string back while you aim (slowly, like a real draw)
     drawn += ((aimingNow ? 1 : 0) - drawn) * Math.min(1, dt * 3.2);
-    string.position.z = drawn * 0.22;
-    nocked.position.z = -0.75 + drawn * 0.22;
-    bowGroup.rotation.z = -drawn * 0.06;
+    // let go: the string snaps forward and hums, the bow kicks in the hand
+    kick = Math.max(0, kick - dt * 3.2);
+    const hum = kick * Math.sin(now * 95) * 0.022;
+    setString(drawn * DRAW + hum);
+    nocked.position.z = -0.8 + drawn * DRAW;
+    bowGroup.rotation.z = CANT - drawn * 0.05 + kick * 0.09;
+    bowGroup.rotation.x = kick * 0.12 + (aimingNow ? Math.sin(now * 1.7) * 0.006 * drawn : 0); // a held bow is never quite still
     nocked.visible = !flight;
+    // the eye narrows on the target as the string comes back
+    const fov = baseFov - drawn * 7;
+    if (!flight && !back2 && Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    // the target rocks on its stand when an arrow thumps in
+    thud = Math.max(0, thud - dt * 2.4);
+    target.rotation.x = -thud * 0.05 * Math.sin(now * 38);
     // the sight and the dotted flight path while drawing
     const showAim = aimingNow && !flight && aimPt;
     sight.visible = !!showAim; path.visible = !!showAim && drawn > 0.25;
@@ -211,16 +261,25 @@ export async function createArchery3d(host) {
         arcPoint(flight.from, to, ke, a.position);
         arcPoint(flight.from, to, Math.min(1, ke + 0.02), tmp2);
         a.lookAt(a.position.clone().multiplyScalar(2).sub(tmp2)); // tail trailing behind the flight
-        if (k >= 1) { flight.landed = true; flight.landedAt = performance.now(); }
+        a.userData.spin.rotation.z += dt * 26; // the feathers spin it
+        trail.visible = true;
+        trail.children.forEach((d, i) => { arcPoint(flight.from, to, Math.max(0, ke - (i + 1) * 0.012), d.position); d.scale.setScalar(Math.max(0.05, 0.75 - i * 0.05)); });
+        trailMat.opacity = 0.55 * Math.min(1, k * 6);
+        if (k >= 1) { flight.landed = true; flight.landedAt = performance.now(); thud = 1; trail.visible = false; }
+      } else {
+        // it quivers in the straw for a moment
+        const q = Math.max(0, 1 - (performance.now() - flight.landedAt) / 420);
+        flight.arrow.rotation.x += Math.sin(now * 70) * 0.012 * q;
       }
       // camera: behind the arrow while it flies, then a close look at the target
       const chase = flight.landed ? 1 : k;
-      tmp.copy(flight.arrow.position).add(new THREE.Vector3(0.35, 0.28, 1.6));
+      tmp.copy(flight.arrow.position).add(new THREE.Vector3(0.22, 0.2, 1.25)); // close behind its feathers
       tmp2.set(0.25, 2.15, -DIST + 2.6);
       camera.position.lerpVectors(HOME, chase < 0.75 ? tmp : tmp2, chase < 0.75 ? Math.min(1, chase * 1.6) : 1);
-      look.lerp(chase < 0.75 ? flight.arrow.position : onFace({ x: 0, y: 0 }), Math.min(1, dt * 8));
+      // always look past the arrow at the target (looking AT a fast arrow lags and ends up staring at the grass)
+      look.lerp(chase < 0.75 ? tmp2.copy(flight.arrow.position).lerp(onFace({ x: 0, y: 0 }), 0.45) : onFace({ x: 0, y: 0 }), Math.min(1, dt * 12));
       camera.lookAt(look);
-      bowGroup.visible = false;
+      bowGroup.visible = t < 140; // you see the string snap, then you are off after the arrow
       if (flight.landed && performance.now() - flight.landedAt > HOLD_MS && flight.to) {
         scene.remove(flight.arrow);
         flight = null;
@@ -266,6 +325,7 @@ export async function createArchery3d(host) {
       const arrow = makeArrow('#2e7d32');
       arrow.position.copy(from);
       scene.add(arrow);
+      kick = 1;
       flight = { arrow, from, to: null, guess: onFace(guess || { x: 0, y: 0 }), t0: performance.now(), had: (last?.mine || []).length, hadTheirs: (last?.theirs || []).length };
       aimingNow = false; aimPt = null;
     },

@@ -1320,7 +1320,7 @@ function h2hAfter(g) {
 // scene builds) instead of showing the flat board first. Only if 3D can't start does the flat one appear.
 const TABLE_3D = {
   draft: ['.boardWrap', '#draft3d'], blackjack: ['#bjTable', '#bj3d'], whot: ['#whotTable', '#whot3d'], jackpot: ['#jpTable', '#jp3d'],
-  connect4: ['#c4Table', '#c43d'], archery: ['#arStage', '#ar3d'], chess: ['#chessTable', '#chess3d'], ludo: ['#ludoTable', '#ludo3d'],
+  connect4: ['#c4Table', '#c43d'], archery: ['#arStage', '#ar3d'], chess: ['#chessTable', '#chess3d'],
   pool: ['#poolTable', '#pool3d'], hoops: ['#hoopsStage', '#hoops3d'], tanks: ['#tanksTable', '#tanks3d'],
   blocks: ['#blocksTable', '#blocks3d'], bubbles: ['#bubblesTable', '#bubbles3d'], knockout: ['#knockoutTable', '#knockout3d'], sea: ['#seaTable', '#sea3d'],
 };
@@ -1340,7 +1340,7 @@ function open3d(game) {
 }
 // fetch the 3D code early (while the player is still on the home or games page) so tables open at once
 const LOAD_3D = {
-  chess: () => import('/versusx/board3d.js'), whot: () => import('/versusx/whot3d.js'), blackjack: () => import('/versusx/cards3d.js'), connect4: () => import('/versusx/c4-3d.js'), ludo: () => import('/versusx/ludo-3d.js'),
+  chess: () => import('/versusx/board3d.js'), whot: () => import('/versusx/whot3d.js'), blackjack: () => import('/versusx/cards3d.js'), connect4: () => import('/versusx/c4-3d.js'),
   pool: () => import('/versusx/pool3d.js'), hoops: () => import('/versusx/hoops3d.js'), archery: () => import('/versusx/archery3d.js'), tanks: () => import('/versusx/tanks3d.js'), rps: () => import('/versusx/duel3d.js'),
   blocks: () => import('/versusx/blocks3d.js'), bubbles: () => import('/versusx/bubbles3d.js'), knockout: () => import('/versusx/knockout3d.js'), sea: () => import('/versusx/sea3d.js'),
 };
@@ -1435,7 +1435,7 @@ function ludoHold(st) {
   const e = st.log.at(-1);
   if (!e) return 0;
   if (e.action === 'roll') return st.turn === e.side ? 1200 : 1700; // no move possible: a little longer
-  if (e.action === 'move') return (e.from === -1 ? 2 : e.to - e.from + 1) * 260 + (e.captured?.length ? 1500 : 350);
+  if (e.action === 'move') return (e.from === -1 ? 2 : e.to - e.from + 1) * 200 + (e.captured?.length ? 1500 : 320);
   return 900;
 }
 // Every play gets its moment: the next one is shown only after this one has been seen (cards landed, piece arrived).
@@ -2102,7 +2102,7 @@ function jpEventText(e, g) {
     case 'falseAlarm': return `😬 ${n(e.side)} suspected ${n(e.target)} wrongly. Team ${e.team} −1`;
     case 'redeal': return '🔄 New hands dealt';
     case 'tooLate': return `⏱️ ${n(e.side)} called just after new hands were dealt: too late, no penalty`;
-    case 'market': return `🔁 Everyone passed that card on: ${n(e.side)} changed it at the market`;
+    case 'market': return e.auto ? '🔁 Everyone passed that card on: it went to the market and a new card came out' : `🔁 Everyone passed that card on: ${n(e.side)} changed it at the market`;
     default: return e.type;
   }
 }
