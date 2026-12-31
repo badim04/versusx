@@ -52,6 +52,7 @@ const GAME_LIST = [
   { id: 'wordduel', name: 'Word Duel', live: true, cat: 'word', desc: 'Same hidden word, take turns. Right letters score, wrong ones cost. Fewest guesses wins.' },
   { id: 'picture', name: 'Picture Guess', live: true, cat: 'word', desc: 'We drop a picture puzzle. First to type what it says wins the round.' },
   { id: 'crossword', name: 'Crossword', live: true, cat: 'word', desc: 'Same crossword, same moment. First to solve a word takes it. Four levels, easy to expert.' },
+  { id: 'pieces', name: 'Word Pieces', live: true, cat: 'word', desc: 'Pick a theme. Six clues, one pile of word pieces. Drag them together faster than the other player.' },
   { id: 'numduel', name: 'Number Duel', live: true, cat: 'quick', desc: 'Hide a number, coin flip, then take turns: higher or lower? First to find it wins.' },
   { id: 'rps', name: 'Rock Paper Scissors', live: true, cat: 'quick', desc: 'Best of 3, 5, 7 or 11. Read your opponent, throw at the same time.' },
   { id: 'racing', name: 'Racing', cat: 'sports', desc: 'Combat racing with missiles, mines and nitro. Being rebuilt: coming soon.' },
@@ -180,6 +181,11 @@ const GAME_META = {
     sub: 'Same crossword for both · first to solve a word takes it · 10 points a letter · wrong word −5',
     formats: [{ id: 'easy', label: 'Easy', sub: '3 minutes' }, { id: 'medium', label: 'Medium', sub: '4 minutes' }, { id: 'hard', label: 'Hard', sub: '5 minutes' }, { id: 'expert', label: 'Expert', sub: '6 minutes' }], friendFormat: 'easy',
   },
+  pieces: {
+    name: 'Word Pieces', bots: true,
+    sub: 'Same clues and pieces for both · drag pieces together to build each answer · +10 a piece · first to build a word +10',
+    formats: [{ id: 'mix', label: '🎲 Any theme', sub: 'Surprise' }, { id: 'movies', label: '🎬 Movies' }, { id: 'football', label: '⚽ Football' }, { id: 'food', label: '🍕 Food' }, { id: 'music', label: '🎵 Music' }, { id: 'animals', label: '🦁 Animals' }, { id: 'travel', label: '✈️ Travel' }, { id: 'tech', label: '💻 Tech' }], friendFormat: 'mix',
+  },
   numduel: {
     name: 'Number Duel', bots: true,
     sub: 'Hide a number · coin flip · take turns guessing theirs · higher or lower',
@@ -251,7 +257,7 @@ const REASONS = {
   'no-moves': 'No moves left', resign: 'Resigned', timeout: 'Time ran out', abandoned: 'Left the match',
   repetition: 'Same position three times', '25-move-rule': '25 king moves without a capture',
   '16-move-rule': 'Endgame move limit', '5-move-rule': 'Endgame move limit', aborted: 'No first move was made',
-  points: 'Most points wins', 'crossword-full': 'Crossword finished: most points wins',
+  points: 'Most points wins', 'crossword-full': 'Crossword finished: most points wins', 'pieces-done': 'Every word built: most points wins',
   checkup: 'Check up! Last card played', 'market-finished': 'Market finished: lowest card count wins',
   jackpot: 'Jackpot!', 'most-points': 'Time up: most points wins',
   found: 'Found the number', 'both-found': 'Both found it in the same number of turns', turns: 'Turn limit reached',
@@ -716,7 +722,7 @@ function renderHero() {
 }
 
 // the cover picture for a game (rendered in 3D, see covers3d.js); games without one keep the drawn poster
-const COVERS = new Set(['draft', 'connect4', 'chess', 'whot', 'jackpot', 'blackjack', 'wordhunt', 'ludo', 'archery', 'pool', 'hoops', 'racing', 'tanks', 'wordduel', 'picture', 'numduel', 'rps', 'blocks', 'bubbles', 'knockout', 'sea', 'crossword']);
+const COVERS = new Set(['draft', 'connect4', 'chess', 'whot', 'jackpot', 'blackjack', 'wordhunt', 'ludo', 'archery', 'pool', 'hoops', 'racing', 'tanks', 'wordduel', 'picture', 'numduel', 'rps', 'blocks', 'bubbles', 'knockout', 'sea', 'crossword', 'pieces']);
 const cover = (id, eager = false) => (COVERS.has(id) ? `<img class="cover" src="/versusx/covers/${id}.jpg" alt="" ${eager ? '' : 'loading="lazy"'} decoding="async">` : poster(id));
 
 function tileHtml(g, { isNew = NEW_GAMES.includes(g.id) } = {}) {
@@ -732,7 +738,7 @@ const TOURNEY_NEED_DEFAULT = 64; // the server says the real number (players onl
 
 // Home: the welcome, four things to do now, what's popular, what's new, and the game types.
 // Kept short on purpose: every game lives on the Games page.
-const NEW_GAMES = ['crossword', 'knockout', 'blocks', 'sea'];
+const NEW_GAMES = ['pieces', 'crossword', 'knockout', 'blocks', 'sea'];
 function quickActionsHtml() {
   const st = app.stats, offers = st ? Object.values(st.games).reduce((a, g) => a + g.offers, 0) : 0;
   const online = app.tourneys?.online ?? st?.online ?? 0, need = app.tourneys?.need || TOURNEY_NEED_DEFAULT, open = app.tourneys ? app.tourneys.open : online >= need;
@@ -1086,7 +1092,7 @@ function confirmBet({ units, game, tc, kind }, onYes) {
 // the chosen practice level stays lit until Start
 // how fast the computer answers, in games where you take turns (kept on this device; can be changed mid-game)
 const SPEEDS = { slow: ['🐢', 'Slow'], normal: ['🙂', 'Normal'], fast: ['⚡', 'Fast'] };
-const NO_SPEED = new Set(['wordhunt', 'hoops', 'picture', 'blocks', 'bubbles', 'knockout', 'racing', 'crossword']); // both play at once: the level sets the pace
+const NO_SPEED = new Set(['wordhunt', 'hoops', 'picture', 'blocks', 'bubbles', 'knockout', 'racing', 'crossword', 'pieces']); // both play at once: the level sets the pace
 const botSpeed = () => { try { const s = localStorage.getItem('vx.botSpeed'); return SPEEDS[s] ? s : 'normal'; } catch { return 'normal'; } };
 function setBotSpeed(s) {
   try { localStorage.setItem('vx.botSpeed', s); } catch {}
@@ -1535,7 +1541,7 @@ function onEnd(msg) {
   send({ type: 'profile' });
   // Let the last move play out on the board, call "Game over", then show the final results and the winner.
   // (Blackjack first shows the last round's hands face up.)
-  const settle = { blackjack: 3200, ludo: 2400, rps: 2900, picture: 2500, wordduel: 2300, numduel: 2300, crossword: 2300 }[g.game] || (ARCADE.has(g.game) ? arcadeSettle(g) : 1600); // see how it ended first
+  const settle = { blackjack: 3200, ludo: 2400, rps: 2900, picture: 2500, wordduel: 2300, numduel: 2300, crossword: 2300, pieces: 2300 }[g.game] || (ARCADE.has(g.game) ? arcadeSettle(g) : 1600); // see how it ended first
   const t0 = Date.now();
   (function wait() { // (Knockout: until the last launch, and its slow motion, have been shown)
   if (app.game === g && app.screen === 'play' && arcadeBusy(g) && !document.hidden && Date.now() - t0 < 30_000) return setTimeout(wait, 150);
@@ -2261,7 +2267,7 @@ function renderBars() {
     : g.game === 'pool' ? (g.state.groups ? (g.state.groups[side] === 'solids' ? 'Solids' : 'Stripes') : 'Open table')
     : g.game === 'tanks' ? `${(g.shown?.hp || g.state.hp)[side]} health`
     : g.game === 'racing' ? racingDetail(g, side)
-    : ['wordhunt', 'archery', 'hoops', 'wordduel', 'picture', 'crossword'].includes(g.game) ? `${g.state.scores[side]} pts`
+    : ['wordhunt', 'archery', 'hoops', 'wordduel', 'picture', 'crossword', 'pieces'].includes(g.game) ? `${g.state.scores[side]} pts`
     : ARCADE.has(g.game) ? arcadeDetail(g, side)
     : g.game === 'rps' ? `Best of ${g.state.target * 2 - 1}`
     : g.game === 'numduel' ? (g.state.phase === 'pick' ? (g.state.hidden[side] ? 'Number hidden' : 'Hiding a number…') : many(g.state.guesses[side].filter((x) => x.n != null).length, 'guess', 'guesses'))
@@ -2410,6 +2416,7 @@ function finalResults(g) {
     case 'wordduel': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.done.filter((d) => d.by === s).length} of ${st.total} words`));
     case 'picture': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.past.filter((p) => p.by === s).length} of ${st.rounds} pictures`));
     case 'crossword': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.words.filter((w) => w.by === s).length} of ${st.words.length} words${st.wrong[s] ? ` · ${st.wrong[s]} wrong` : ''}`));
+    case 'pieces': return seats.map((s) => row(s, `${st.scores[s]} pts`, `${st.got[s].filter(Boolean).length} of ${st.clues.length} words${st.wrong[s] ? ` · ${st.wrong[s]} wrong` : ''}`));
     case 'rps': return seats.map((s) => row(s, `${st.wins[s]} won`, st.history.map((h) => ({ rock: '✊', paper: '✋', scissors: '✌️' })[h.picks[s]]).join(' ')));
     case 'numduel': return seats.map((s) => row(s, many(st.guesses[s].filter((x) => x.n != null).length, 'guess', 'guesses'), s === g.you ? `Your number: ${st.mine}` : `Their number: ${st.theirs ?? '?'}`));
     case 'pool': return seats.map((s) => {
@@ -3384,7 +3391,7 @@ function drawCard() {
     });
     return c;
   }
-  if (['wordduel', 'picture', 'blocks', 'bubbles', 'crossword'].includes(g.game)) return bigText(`${g.state.scores[g.you]} : ${g.state.scores[opp1]}`, 'points');
+  if (['wordduel', 'picture', 'blocks', 'bubbles', 'crossword', 'pieces'].includes(g.game)) return bigText(`${g.state.scores[g.you]} : ${g.state.scores[opp1]}`, 'points');
   if (g.game === 'knockout') return bigText(`${g.state.left[g.you]} : ${g.state.left[opp1]}`, 'bears left on the ice');
   if (g.game === 'sea') return bigText(`${g.state.left[g.you].length} : ${g.state.left[opp1].length}`, 'ships afloat');
   if (g.game === 'rps') return bigText(`${g.state.wins[g.you]} : ${g.state.wins[opp1]}`, 'throws won');

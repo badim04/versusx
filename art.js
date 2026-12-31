@@ -29,6 +29,8 @@ const ICONS = {
   picture: `<rect x="3" y="7" width="15" height="19" rx="3" fill="#7cc4ff" transform="rotate(-6 10 16)"/><circle cx="10" cy="15" r="4.5" fill="#ffd34d"/><rect x="22" y="9" width="15" height="19" rx="3" fill="#ffd6e6" transform="rotate(6 30 18)"/>
     <circle cx="29.5" cy="18" r="4" fill="#ff7aa8"/><path d="M17 31h6M20 28v6" stroke="#c8ff3d" stroke-width="2.4"/>`,
   crossword: `${[[4, 15], [14.5, 15], [25, 15], [14.5, 4.5], [14.5, 25.5]].map(([x, y], i) => `<rect x="${x}" y="${y}" width="9.5" height="9.5" rx="2" fill="${i < 3 ? '#c8ff3d' : i === 3 ? '#fdf6e3' : '#ff9d57'}"/>`).join('')}<text x="19.3" y="23" font-size="8.5" font-weight="900" text-anchor="middle" ${F} fill="#1c2b36">A</text>`,
+  pieces: `<rect x="3" y="6" width="34" height="11" rx="3.5" fill="#0f212e"/><rect x="4.5" y="7.5" width="13" height="8" rx="2.5" fill="#c8ff3d"/><rect x="18.5" y="7.5" width="8" height="8" rx="2.5" fill="#c8ff3d"/><rect x="27.5" y="7.5" width="8" height="8" rx="2.5" fill="none" stroke="#557086" stroke-dasharray="2 1.5"/>
+    <rect x="5" y="23" width="12" height="10" rx="3" fill="#fdf6e3" transform="rotate(-8 11 28)"/><rect x="22" y="22" width="13" height="10" rx="3" fill="#ff9d57" transform="rotate(7 28 27)"/><path d="M28 21v-3" stroke="#ffd54a" stroke-width="2" stroke-linecap="round"/>`,
   numduel: `<rect x="3" y="9" width="17" height="17" rx="4" fill="#1475e1"/><text x="11.5" y="21.5" font-size="9" font-weight="900" text-anchor="middle" ${F} fill="#fff">42</text>
     <rect x="20" y="14" width="17" height="17" rx="4" fill="#c8ff3d"/><text x="28.5" y="27" font-size="11" font-weight="900" text-anchor="middle" ${F} fill="#0b1a24">?</text>`,
   rps: `<circle cx="11" cy="14" r="8" fill="#ff5c7a"/><circle cx="29" cy="14" r="8" fill="#1475e1"/><circle cx="20" cy="29" r="8" fill="#c8ff3d"/>
@@ -187,7 +189,7 @@ function tankArt(x, y, col, ang) {
 const NAMES = {
   draft: 'DRAUGHTS', connect4: '4 IN A ROW', whot: 'WHOT!', jackpot: 'JACKPOT', blackjack: 'BLACKJACK',
   wordhunt: 'WORD HUNT', archery: 'ARCHERY', chess: 'CHESS', ludo: 'LUDO', pool: '8-BALL', tanks: 'TANKS',
-  hoops: 'BASKETBALL', racing: 'RACING', fight: 'FIGHTING', wordduel: 'WORD DUEL', crossword: 'CROSSWORD', picture: 'PICTURE GUESS', numduel: 'NUMBER DUEL', rps: 'ROCK PAPER SCISSORS', blocks: 'BLOCK DUEL', bubbles: 'BUBBLE SHOOTER', knockout: 'KNOCKOUT', sea: 'SEA BATTLE',
+  hoops: 'BASKETBALL', racing: 'RACING', fight: 'FIGHTING', wordduel: 'WORD DUEL', crossword: 'CROSSWORD', pieces: 'WORD PIECES', picture: 'PICTURE GUESS', numduel: 'NUMBER DUEL', rps: 'ROCK PAPER SCISSORS', blocks: 'BLOCK DUEL', bubbles: 'BUBBLE SHOOTER', knockout: 'KNOCKOUT', sea: 'SEA BATTLE',
 };
 
 export function poster(id) {

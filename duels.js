@@ -2,6 +2,7 @@
 // Each builds its table once per match (so a half-typed answer is never wiped by an update), then
 // only refreshes the parts that change. app.js passes in what they need (ctx).
 import { initCrossword, renderCrossword, crosswordFeed } from '/versusx/crossword.js';
+import { initPieces, renderPieces, piecesFeed } from '/versusx/pieces.js';
 let ctx;
 const $ = (s) => document.querySelector(s);
 const game = () => ctx.app.game;
@@ -346,6 +347,7 @@ function renderPic() {
 export function duelFeed(g) {
   const st = g.state;
   if (g.game === 'crossword') return crosswordFeed(g);
+  if (g.game === 'pieces') return piecesFeed(g);
   if (g.game === 'rps') return `<h4>How it works</h4><p class="empty">Both throw at the same time. Rock beats scissors, scissors beats paper, paper beats rock. A tie is thrown again. First to ${st.target} wins. Out of time: a throw is made for you at random.</p>`;
   if (g.game === 'numduel') return `<h4>How it works</h4><p class="empty">Both hide a number from 0 to ${st.max}. A coin flip picks who guesses first, then you take turns. Each guess tells you higher or lower. First to find it wins. If the first player finds it, the other still gets that turn: find yours too and it's a draw.</p>`;
   if (g.game === 'wordduel') {
@@ -358,12 +360,13 @@ export function duelFeed(g) {
   return '';
 }
 
-export const DUEL_RENDER = { rps: renderRps, numduel: renderNum, wordduel: renderWord, picture: renderPic, crossword: renderCrossword };
+export const DUEL_RENDER = { rps: renderRps, numduel: renderNum, wordduel: renderWord, picture: renderPic, crossword: renderCrossword, pieces: renderPieces };
 export const DUELS = new Set(Object.keys(DUEL_RENDER));
 
 export function initDuels(c) {
   ctx = c;
   initCrossword(c);
+  initPieces(c);
   const body = $('#duelBody');
   body.addEventListener('click', (e) => {
     const g = game();

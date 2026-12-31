@@ -629,6 +629,28 @@ const crosswordH = {
   ],
 };
 
+// a word piece: a wide tile with part of a word on it
+const wpc = (x, y, t, fill = '#fdf6e3', a = '', rot = 0) => { const w = 16 + t.length * 11; return `<g transform="translate(${x},${y}) rotate(${rot})" ${a ? 'opacity="0"' : ''}>${a}<rect width="${w}" height="30" rx="7" fill="${fill}"/><rect y="24" width="${w}" height="6" rx="3" fill="rgba(0,0,0,.16)"/><text x="${w / 2}" y="20" text-anchor="middle" font-size="15" font-weight="900" ${F} fill="#1c2b36">${t}</text></g>`; };
+const pcSlot = (x, y, w = 38) => `<rect x="${x}" y="${y}" width="${w}" height="30" rx="7" fill="#0f1a30" stroke="#4a6187" stroke-dasharray="4 3"/>`;
+const pcClue = (y, t) => `<text x="22" y="${y + 20}" font-size="12.5" font-weight="700" ${F} fill="#fff">${t}</text>`;
+const piecesH = {
+  slides: [
+    { title: 'Pick a theme', text: 'Movies, Football, Food, Music, Animals, Travel or Tech, or let us surprise you. You both get the same six clues and the same pile of word pieces.',
+      art: svg(QB, `${badge(160, 30, '🎬 MOVIES', '#ffd54a', '#1c2b36')}${pcClue(52, 'Snack at the cinema')}${pcSlot(196, 52)}${pcSlot(238, 52, 50)}${pcClue(92, 'The bad guy')}${pcSlot(196, 92)}${pcSlot(238, 92, 50)}${wpc(40, 150, 'CORN', '#fdf6e3', '', -5)}${wpc(112, 152, 'VIL', '#fdf6e3', '', 4)}${wpc(170, 149, 'POP', '#fdf6e3', '', -3)}${wpc(228, 152, 'LAIN', '#fdf6e3', '', 5)}`) },
+    { title: 'Drag the pieces together', text: 'Drag a piece into a slot, or tap it to drop it into the row you picked. Tap a placed piece to send it back.',
+      art: svg(QB, `${pcClue(52, 'Snack at the cinema')}${pcSlot(196, 52, 49)}${pcSlot(249, 52, 60)}${wpc(196, 52, 'POP', '#fdf6e3', appear(0.25, 3.4))}${wpc(249, 52, 'CORN', '#fdf6e3', appear(0.55, 3.4))}${wpc(112, 150, 'VIL', '#fdf6e3', '', 4)}${wpc(228, 152, 'LAIN', '#fdf6e3', '', 5)}${emo(150, 120, '👆', 30, appear(0.2, 3.4, 0.6))}`) },
+    { title: 'A full row checks itself', text: 'Right: +10 for every piece, and +10 more if you built it before the other player. Wrong: −5 and the pieces go back.',
+      art: svg(QB, `${pcClue(40, 'Snack at the cinema')}${wpc(196, 40, 'POP', '#c8ff3d')}${wpc(246, 40, 'CORN', '#c8ff3d')}${badge(110, 100, 'POPCORN  +20', '#c8ff3d', '#16264a', appear(0.2, 3.4))}${badge(240, 100, 'first  +10', '#ffd54a', '#1c2b36', appear(0.45, 3.4))}${pcClue(132, 'The bad guy')}${wpc(196, 132, 'VIL', '#ff8f8f')}${wpc(246, 132, 'CORN', '#ff8f8f')}${badge(160, 184, '✗  −5', '#ff5c7a', '#fff', appear(0.65, 3.4))}`) },
+    { title: 'Race to the last word', text: 'Build every word first for +20 and the game ends there. Stuck? The light bulb puts the next piece in for 10 points.',
+      art: svg(QB, `${[0, 1, 2, 3, 4, 5].map((i) => `<rect x="${52 + i * 20}" y="46" width="16" height="9" rx="4.5" fill="#c8ff3d"/>`).join('')}${[0, 1, 2, 3, 4, 5].map((i) => `<rect x="${152 + i * 20}" y="46" width="16" height="9" rx="4.5" fill="${i < 4 ? '#ff9d57' : '#2f4553'}"/>`).join('')}${label(108, 36, 'You', '#c8ff3d', 13)}${label(210, 36, 'Them', '#ffb37c', 13)}${badge(160, 100, 'All six first  +20', '#c8ff3d', '#16264a', appear(0.3, 3.4))}${emo(110, 165, '💡', 32)}${badge(200, 158, 'next piece −10', '#ffb37c', '#3a1a00')}`) },
+  ],
+  rules: [
+    { h: 'The game', items: ['Pick a theme before you start (or Any theme for a surprise). Both players get the same six clues and the same pieces at the same moment, each on their own board. 2 and a half minutes.', 'Every answer is cut into 2 to 4 pieces. All the pieces sit mixed up in one tray under the clues.', 'Drag a piece into a slot, or tap a piece and it drops into the row you picked (tap a row to pick it). Tap a placed piece to send it back. Drop a piece on another to swap them.'] },
+    { h: 'Points', items: ['A row is checked by itself the moment it is full. Right word: +10 for each piece.', 'First to build a word: +10 more. The lights at the top show how many each player has built.', 'Wrong word: −5, and the pieces go back to the tray.', 'Light bulb: puts the next piece of the picked word in place, −10.'] },
+    { h: 'Winning', items: ['Build all six first: +20, and the game ends at that moment. Otherwise it ends when time runs out.', 'Most points wins; level is a draw. You never see the other player\'s answers, only how many they have built.'] },
+  ],
+};
+
 const rpsH = {
   slides: [
     { title: 'Throw at the same time', text: 'Pick rock, paper or scissors. Your throw stays hidden until both of you have thrown.',
@@ -711,4 +733,4 @@ const seaH = {
   ],
 };
 
-export const HOWTO = { draft: draughts, connect4, whot, jackpot, blackjack, wordhunt, archery, chess, ludo, pool, hoops: hoopsH, tanks: tanksH, racing: racingH, wordduel: wordduelH, crossword: crosswordH, picture: pictureH, numduel: numduelH, rps: rpsH, blocks: blocksH, bubbles: bubblesH, knockout: knockoutH, sea: seaH };
+export const HOWTO = { draft: draughts, connect4, whot, jackpot, blackjack, wordhunt, archery, chess, ludo, pool, hoops: hoopsH, tanks: tanksH, racing: racingH, wordduel: wordduelH, crossword: crosswordH, pieces: piecesH, picture: pictureH, numduel: numduelH, rps: rpsH, blocks: blocksH, bubbles: bubblesH, knockout: knockoutH, sea: seaH };

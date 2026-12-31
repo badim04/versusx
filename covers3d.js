@@ -220,6 +220,28 @@ const SCENES = {
     s.userData.floor = '#17324a';
     return { cam: [[0.5, 3.5, 3.1], [0, 0.05, 0.25]] };
   },
+  pieces(s) {
+    // word pieces: wide tiles with part of a word on each; two sit in their slots, the last one is coming down
+    const piece = (text, col, ink = '#1c2b36') => {
+      const w = 0.42 + text.length * 0.27;
+      const face = canvasTexture(Math.round(w * 256), 200, (x, cw, ch) => { x.fillStyle = col; x.fillRect(0, 0, cw, ch); x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 128px Inter, Arial'; x.fillText(text, cw / 2, ch / 2 + 10); });
+      const side = phys({ color: col, roughness: 0.35 });
+      const m = mesh(new THREE.BoxGeometry(w, 0.2, 0.72), [side, side, phys({ map: face, roughness: 0.35 }), side, side, side]);
+      m.userData.w = w;
+      return m;
+    };
+    const tray = mesh(new THREE.BoxGeometry(4.5, 0.1, 1.02), phys({ color: '#0d1830', roughness: 0.6, clearcoat: 0.2 }), { p: { y: 0.05, z: -0.25 } }); s.add(tray);
+    let x = -2.05;
+    for (const [t, col, up, rot] of [['WORD', '#a9e61f', 0, 0], ['PIE', '#a9e61f', 0, 0], ['CES', '#fdf6e3', 0.62, 1]]) {
+      const p = piece(t, col); x += p.userData.w / 2;
+      p.position.set(x, 0.2 + up, -0.25); if (rot) p.rotation.set(0.32, 0.1, -0.16);
+      if (rot) s.add(mesh(new THREE.BoxGeometry(p.userData.w, 0.02, 0.72), new THREE.MeshStandardMaterial({ color: '#31466e', roughness: 0.9 }), { p: { x, y: 0.11, z: -0.25 } }));
+      s.add(p); x += p.userData.w / 2 + 0.07;
+    }
+    [['ZA', '#ff9d57', -1.5, 1.0, 0.3], ['GUI', '#fdf6e3', -0.15, 1.25, -0.2], ['TAR', '#fdf6e3', 1.35, 0.95, 0.24]].forEach(([t, col, px, pz, ry]) => { const p = piece(t, col); p.scale.setScalar(0.8); p.position.set(px, 0.08, pz); p.rotation.y = ry; s.add(p); });
+    s.userData.floor = '#1b2f52';
+    return { cam: [[0.3, 3.7, 4.7], [0.05, 0.15, 0.3]] };
+  },
   picture(s) {
     const pic = (emoji, col) => canvasTexture(512, 512, (x, w, h) => { x.fillStyle = col; x.fillRect(0, 0, w, h); x.font = '330px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(emoji, w / 2, h / 2 + 20); });
     const card = (emoji, col, px, rz) => {
