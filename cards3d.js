@@ -173,6 +173,8 @@ export async function createCardTable(host, { face, onTap, felt = ['#1f7e43', '#
   const moves = [];
   function moveTo(obj, pos, quat, { dur = 0.45, arc = 0, delay = 0, scale = 1, then } = {}) {
     let a = moves.find((m) => m.obj === obj);
+    // a card already gliding to this very place keeps going as it was (starting it over made it stop and go)
+    if (a && !then && a.s1 === scale && a.p1.distanceToSquared(pos) < 1e-6 && Math.abs(a.q1.dot(quat)) > 0.99999) return;
     if (!a) { a = { obj }; moves.push(a); }
     Object.assign(a, { p0: obj.position.clone(), q0: obj.quaternion.clone(), p1: pos.clone(), q1: quat.clone(), s0: obj.scale.x, s1: scale, t: -delay, dur, arc, then });
   }

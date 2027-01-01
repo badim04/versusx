@@ -1,7 +1,7 @@
 // Screens for Chess, Ludo, 8-Ball, Basketball and Tanks. app.js passes in what they need (ctx).
 import * as chessRules from '/versusx/games/chess/rules.js';
 import { simulate, W as PW, H as PH, R as PR, freeSpot, POCKETS } from '/versusx/games/pool/physics.js';
-import { hoopX, ROUND_MS, MIN_GAP_MS } from '/versusx/games/hoops/rules.js';
+import { renderHoops, hoopsFeed, initHoops } from '/versusx/hoops.js';
 import { pieceSvg, pieceUrl } from '/versusx/chess-pieces.js';
 import * as poolRules from '/versusx/games/pool/rules.js';
 import * as tanksRules from '/versusx/games/tanks/rules.js';
@@ -32,7 +32,8 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // word), and a move made while the other player is still thinking is kept and played the instant their move lands.
 const chess = { sel: null, promo: null, pre: null, cells: [], men: [], drag: null };
 // 3D (slanted) or 2D (flat, like chess.com): the player's choice, kept on this device
-export const chessFlat = () => { try { return localStorage.getItem('vx.chessView') === '2d'; } catch { return false; } };
+// The flat board is the chess board (sharp, the way chess sites show it); the 3D table is there for those who ask for it.
+export const chessFlat = () => { try { return localStorage.getItem('vx.chessLook') !== '3d'; } catch { return true; } };
 const pawnDrop = (g) => (!g.ended && chess.promo && chess.promo.id === g.id && chess.promo.ply === g.state.ply ? chess.promo : null);
 const CQ = chessRules.sq, CN = chessRules.name;
 const chessCol = (p) => (p ? (p === p.toUpperCase() ? 'w' : 'b') : null);
@@ -273,7 +274,7 @@ function chessPointers() {
   host.addEventListener('contextmenu', (e) => e.preventDefault());
   host.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); // no made-up click afterwards
   $('#chessView').addEventListener('click', () => {
-    try { localStorage.setItem('vx.chessView', chessFlat() ? '3d' : '2d'); } catch {}
+    try { localStorage.setItem('vx.chessLook', chessFlat() ? '3d' : '2d'); } catch {}
     chess.cells = []; chess.shape = null;
     if (chessFlat()) $('#chessTable').classList.remove('is3d', 'wait3d');
     else if (c3.view) $('#chessTable').classList.add('is3d');
@@ -985,179 +986,6 @@ function poolShoot() {
   ctx.render();
 }
 
-// ============================== BASKETBALL ==============================
-const hoops = { ball: null, zero: 0, raf: null, flash: null };
-const HW = 400, HH = 640, RIM_Y = 150;
-const rimX = (h) => HW / 2 + h * HW * 0.36;
-
-// the 3D court, loaded the first time; the flat drawing stays if the phone can't do 3D
-const h3 = { view: null, loading: null, failed: false };
-function hoops3d() {
-  if (h3.view || h3.failed) return h3.view;
-  h3.loading ||= ctx.sure(() => import('/versusx/hoops3d.js')).then((m) => m.createHoops3d($('#hoops3d')))
-    .then((v) => { h3.view = v; h3.failed = !v; $('#hoopsStage').classList.toggle('is3d', !!v); })
-    .catch((e) => { console.warn('3D basketball unavailable', e); h3.failed = true; $('#hoopsStage').classList.remove('is3d', 'wait3d'); });
-  return null;
-}
-
-export function renderHoops() {
-  const g = game(), st = g.state;
-  ctx.renderBars();
-  hoops3d();
-  if (st.elapsed != null) hoops.zero = performance.now() - st.elapsed;
-  const me = st.last[g.you];
-  if (me && me.at !== hoops.seenAt) {
-    hoops.seenAt = me.at;
-    if (hoops.ball) hoops.ball.result = me; // finish the flight with the server's verdict
-    if (h3.view) { h3.view.land(me); setTimeout(() => popScore(me), 1000); }
-    if (me.pts) ctx.sound(me.kind === 'swish' ? 'end' : 'capture');
-  }
-  const opp = ctx.opponents(g)[0];
-  $('#hoopsScore').innerHTML = `You <b>${st.scores[g.you]}</b> · ${ctx.esc(ctx.nameOf(g, opp))} <b>${st.scores[opp]}</b>`;
-  if (!hoops.raf) hoops.raf = requestAnimationFrame(hoopsLoop);
-  status(g.ended || st.result ? 'Game over' : st.done[g.you] ? 'Time! Waiting for the final score…' : 'Swipe up to shoot!', !g.ended && !st.done[g.you]);
-  ctx.renderPot();
-}
-
-function hoopsLoop() {
-  const g = game();
-  if (!g || g.game !== 'hoops' || ctx.app.screen !== 'play') { hoops.raf = null; return; }
-  const st = g.state, now = performance.now(), ms = now - hoops.zero;
-  const cv = $('#hoopsCanvas'), x = cv.getContext('2d');
-  const left = Math.max(0, ROUND_MS - ms);
-  $('#hoopsTime').textContent = `⏱ ${Math.ceil(left / 1000)}s`;
-  $('#hoopsTime').classList.toggle('low', left < 10_000);
-  const onFire = st.streak[g.you] >= 3;
-  $('#hoopsFire').classList.toggle('hidden', !onFire);
-  if (h3.view) {
-    // the 3D court draws itself; we only tell it where the hoop is
-    h3.view.setHoop(hoopX(st.made[g.you], ms));
-    h3.view.setFire(onFire);
-    hoops.raf = requestAnimationFrame(hoopsLoop);
-    return;
-  }
-  // night arena: dark stands with spotlights, a glossy floor with neon lines
-  const floor = x.createLinearGradient(0, 0, 0, HH);
-  floor.addColorStop(0, '#07041a'); floor.addColorStop(0.42, '#1a0b40'); floor.addColorStop(0.43, '#2a1450'); floor.addColorStop(1, '#0c0626');
-  x.fillStyle = floor; x.fillRect(0, 0, HW, HH);
-  for (const [sx, col] of [[HW * 0.15, 'rgba(255,43,214,'], [HW * 0.85, 'rgba(34,228,255,']]) {
-    const beam = x.createLinearGradient(sx, 0, HW / 2, HH * 0.75);
-    beam.addColorStop(0, col + '.35)'); beam.addColorStop(1, col + '0)');
-    x.fillStyle = beam; x.beginPath(); x.moveTo(sx - 10, 0); x.lineTo(sx + 10, 0); x.lineTo(HW / 2 + 90, HH * 0.75); x.lineTo(HW / 2 - 90, HH * 0.75); x.fill();
-  }
-  for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(${i % 2 ? '255,43,214' : '34,228,255'},.5)`; x.fillRect((i * 97) % HW, 20 + ((i * 53) % 220), 2, 2); } // crowd phone lights
-  x.save(); x.shadowColor = '#22e4ff'; x.shadowBlur = 14; x.strokeStyle = '#22e4ff'; x.lineWidth = 3;
-  x.beginPath(); x.ellipse(HW / 2, HH * 0.95, HW * 0.42, 70, 0, Math.PI, 0); x.stroke();
-  x.strokeStyle = '#ff2bd6'; x.beginPath(); x.moveTo(0, HH * 0.43); x.lineTo(HW, HH * 0.43); x.stroke(); x.restore();
-  const hx = rimX(hoopX(st.made[g.you], ms));
-  // glass backboard with a neon frame, then the rim
-  x.fillStyle = 'rgba(160,220,255,.16)'; roundRect(x, hx - 70, RIM_Y - 95, 140, 90, 6); x.fill();
-  x.save(); x.shadowColor = '#22e4ff'; x.shadowBlur = 16; x.strokeStyle = '#7ff0ff'; x.lineWidth = 3; roundRect(x, hx - 70, RIM_Y - 95, 140, 90, 6); x.stroke();
-  x.shadowColor = '#ff2bd6'; x.strokeStyle = '#ff5ce0'; x.lineWidth = 4; x.strokeRect(hx - 26, RIM_Y - 60, 52, 40); x.restore();
-  x.fillStyle = '#5a6a8a'; x.fillRect(hx - 4, RIM_Y - 5, 8, 10);
-  const fire = st.streak[g.you] >= 3;
-  // net
-  x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 1.5;
-  const swing = hoops.flash && now - hoops.flash < 400 ? Math.sin((now - hoops.flash) / 40) * 4 : 0;
-  for (let i = 0; i <= 6; i++) { x.beginPath(); x.moveTo(hx - 30 + i * 10, RIM_Y); x.lineTo(hx - 18 + i * 6 + swing, RIM_Y + 46); x.stroke(); }
-  for (const yy of [16, 32]) { x.beginPath(); x.moveTo(hx - 27 + yy / 4, RIM_Y + yy); x.lineTo(hx + 27 - yy / 4, RIM_Y + yy); x.stroke(); }
-  x.save(); x.shadowColor = fire ? '#ff7a1a' : '#ff9a3d'; x.shadowBlur = fire ? 28 : 16;
-  x.strokeStyle = fire ? '#ffb070' : '#ff8a3d'; x.lineWidth = 6;
-  x.beginPath(); x.ellipse(hx, RIM_Y, 34, 7, 0, 0, Math.PI * 2); x.stroke(); x.restore();
-  // the ball in flight, or waiting at the bottom
-  const b = hoops.ball;
-  if (b) {
-    const t = Math.min(1, (now - b.t0) / 650);
-    const tx = b.aimX, ty = RIM_Y - 10;
-    let bx = b.x0 + (tx - b.x0) * t, by = b.y0 + (ty - b.y0) * t - Math.sin(Math.PI * t) * 260;
-    let r = 30 - 12 * t;
-    if (t >= 1) {
-      if (!b.result) { by = ty; } // waiting for the verdict
-      else {
-        const u = Math.min(1, (now - (b.t1 ||= now)) / 450);
-        const res = b.result;
-        if (res.pts) { bx = hx + (bx - hx) * (1 - u); by = ty + u * 70; if (!b.flashed) { b.flashed = true; hoops.flash = now; } }
-        else if (res.kind === 'rim') { bx += (bx < hx ? -1 : 1) * u * 60; by = ty - Math.sin(Math.PI * u) * 50 + u * 80; }
-        else { by = ty + u * 140; bx += (bx - hx) * u; }
-        if (u >= 1) {
-          popScore(res);
-          hoops.ball = null;
-        }
-      }
-    }
-    drawBasketball(x, bx, by, r, fire);
-  }
-  if (!hoops.ball && !st.done[g.you] && !g.ended) drawBasketball(x, HW / 2, HH - 80, 30, fire);
-  hoops.raf = requestAnimationFrame(hoopsLoop);
-}
-function popScore(res) {
-  // a miss says how it missed, so the next one can be better (0.13 = a rim's width sideways, 0.72 = the right power)
-  const how = res.pts || res.x == null ? '' : [res.power - 0.72 > 0.07 ? 'too long' : res.power - 0.72 < -0.07 ? 'too short' : '',
-    res.x - res.hoop > 0.09 ? 'right' : res.x - res.hoop < -0.09 ? 'left' : ''].filter(Boolean).join(', ');
-  const text = res.kind === 'swish' ? `SWISH +${res.pts}` : res.pts ? `+${res.pts}` : `${res.kind === 'rim' ? 'Rim out' : 'Miss'}${how ? `: ${how}` : ''}`;
-  if (res.kind === 'swish') ctx.bigPop(res.fire ? 'ON FIRE!' : 'SWISH!');
-  else if (res.pts && res.fire) ctx.bigPop('ON FIRE!');
-  hoops.pop = { at: performance.now(), text, color: res.pts ? '#7cf29a' : '#ff8da1' };
-  const el = $('#hoopsPop');
-  el.textContent = text;
-  el.className = `hoopsPop ${res.pts ? 'good' : 'bad'}`;
-  void el.offsetWidth;
-  el.classList.add('go');
-}
-function drawBasketball(x, cx, cy, r, fire) {
-  x.save(); x.shadowColor = fire ? '#ff7a1a' : 'rgba(255,140,60,.8)'; x.shadowBlur = fire ? 34 : 14;
-  if (fire) { x.fillStyle = 'rgba(255,122,26,.35)'; x.beginPath(); x.arc(cx, cy + r * 0.3, r * 1.5, 0, 7); x.fill(); }
-  const gr = x.createRadialGradient(cx - r * 0.3, cy - r * 0.3, 2, cx, cy, r);
-  gr.addColorStop(0, '#ffb066'); gr.addColorStop(1, '#d4631c');
-  x.fillStyle = gr; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
-  x.strokeStyle = '#4a2205'; x.lineWidth = Math.max(1, r / 14);
-  x.beginPath(); x.moveTo(cx - r, cy); x.lineTo(cx + r, cy); x.moveTo(cx, cy - r); x.lineTo(cx, cy + r); x.stroke();
-  x.beginPath(); x.ellipse(cx, cy, r * 0.55, r, 0, 0, 7); x.stroke();
-  x.restore();
-}
-const swipe = { start: null };
-// a ball still flying (by the clock, so a paused animation never blocks the next shot)
-const ballBusy = () => (h3.view ? h3.view.busy() : hoops.ball && performance.now() - hoops.ball.t0 < 1100);
-function hoopsDown(e) {
-  const g = game();
-  if (!g || g.game !== 'hoops' || g.ended || g.state.done?.[g.you] || ballBusy()) return;
-  swipe.start = { x: e.clientX, y: e.clientY, t: performance.now() };
-  try { e.target.setPointerCapture(e.pointerId); } catch {}
-}
-// while the finger is down: the swipe so far, as aim and power, shown as a guide and a meter
-function hoopsSwipe(e) {
-  const s = swipe.start, r = $('#hoopsStage').getBoundingClientRect(), k = HH / r.height;
-  const dx = (e.clientX - s.x) * k, dy = (e.clientY - s.y) * k;
-  return { aim: Math.max(-1.5, Math.min(1.5, dy < -10 ? (dx / -dy) * 1.25 : 0)), power: Math.max(0, -dy / (HH * 0.62)), dy };
-}
-function hoopsMove(e) {
-  if (!swipe.start) return;
-  const { aim, power } = hoopsSwipe(e);
-  h3.view?.preview?.({ aim, power });
-  const m = $('#hoopsMeter');
-  m.classList.remove('hidden');
-  m.style.setProperty('--p', Math.min(1, power / 1.2));
-  m.classList.toggle('sweet', Math.abs(power - 0.72) < 0.09);
-}
-function hoopsUp(e) {
-  const g = game(), s = swipe.start;
-  swipe.start = null;
-  h3.view?.preview?.(null);
-  $('#hoopsMeter')?.classList.add('hidden');
-  if (!s || !g || g.game !== 'hoops' || g.ended || ballBusy()) return;
-  const r = $('#hoopsStage').getBoundingClientRect(), k = HH / r.height;
-  const dx = (e.clientX - s.x) * k, dy = (e.clientY - s.y) * k;
-  if (dy > -40) return; // not an upward swipe
-  const ms = performance.now() - hoops.zero;
-  if (ms - (hoops.lastShot || -1e9) < MIN_GAP_MS) return;
-  hoops.lastShot = ms;
-  const aim = Math.max(-1.5, Math.min(1.5, (dx / -dy) * 1.25));
-  const power = -dy / (HH * 0.62);
-  hoops.ball = { x0: HW / 2, y0: HH - 80, aimX: HW / 2 + aim * HW * 0.36, t0: performance.now(), result: null };
-  h3.view?.shoot(aim, power);
-  send({ action: 'shot', x: aim, power, t: Math.round(ms) });
-}
-
 // ============================== TANKS ==============================
 const tank = { angle: 45, power: 60, weapon: 'shell', anim: null, view: null };
 const ty = (y) => TH - y; // the game counts height up from the ground; the canvas counts down
@@ -1658,11 +1486,7 @@ export function initNewGames(c) {
     else pool.topView = poolCamMode() !== 'top';
     drawPool(); poolText();
   });
-  const hc = $('#hoopsStage'); // swipes on the 3D court or the flat one
-  hc.addEventListener('pointerdown', hoopsDown);
-  hc.addEventListener('pointerup', hoopsUp);
-  hc.addEventListener('pointermove', hoopsMove);
-  hc.addEventListener('pointercancel', () => { swipe.start = null; });
+  initHoops(c);
   const tc = $('#tanksCanvas');
   let aiming = false;
   tc.addEventListener('pointerdown', (e) => { aiming = true; try { tc.setPointerCapture(e.pointerId); } catch {} tanksAim(e); });
@@ -1710,10 +1534,6 @@ export function newFeed(g) {
       : `${who(e.side)} fired ${WEAPONS[e.weapon].name}: ${Object.entries(e.damage || {}).filter(([, n]) => n).map(([s, n]) => `${s === g.you ? 'you' : ctx.nameOf(g, s)} −${n}`).join(', ') || 'missed'}`)}</div>`);
     return `<h4>Shots</h4>${lines.join('') || '<p class="empty">Drag on the field to aim, then Fire.</p>'}`;
   }
-  if (g.game === 'hoops') {
-    const opp = ctx.opponents(g)[0], st = g.state;
-    return `<h4>Score</h4><div class="line">You ${st.scores[g.you]} (${st.made[g.you]}/${st.shots[g.you]})</div><div class="line">${ctx.esc(ctx.nameOf(g, opp))} ${st.scores[opp]} (${st.made[opp]}/${st.shots[opp]})</div>
-      <h4 style="margin-top:10px">Tips</h4><p class="empty">Swipe straight up toward the hoop, about halfway up the screen. Swish = 3, basket = 2, three in a row = on fire (+1).</p>`;
-  }
+  if (g.game === 'hoops') return hoopsFeed(g);
   return '';
 }

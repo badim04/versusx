@@ -84,7 +84,7 @@ export function canvasTexture(w, h, draw) {
   draw(cv.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = 16; // printed faces and felt stay sharp seen at a slant (the phone uses as much of this as it can)
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   return t;
@@ -114,6 +114,7 @@ function warmRoom() {
 let R = null;
 const stages = [];
 const Q_KEY = 'vx.q3d', Q_MAX = 2;
+const EXPOSURE = 0.82; // the scenes were lit for the old setting, which was darker
 // Sharpness: never below 1.5 dots per pixel on a phone, so text and edges stay crisp whatever the speed
 // (the top level draws at up to 2.75: on today's phone screens that is every dot the screen has)
 const RATIO = [1.5, 2, 2.75];
@@ -124,7 +125,8 @@ function engine() {
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
   } catch { return null; }
   renderer.debug.checkShaderErrors = false; // that check makes the phone stop and wait for every material
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // Colours as they were painted: the old film-style setting greyed the reds and greens and flattened the contrast
+  renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = coarse ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false; // asked for frame by frame below
@@ -151,7 +153,7 @@ function activate(st) {
   R.active = st;
   st.el.append(R.cv);
   if (coarse) st.scene.traverse((o) => { if (o.isLight && o.shadow) { const m = o.shadow.mapSize; if (m.x > 1024 || m.y > 1024) m.set(Math.min(m.x, 1024), Math.min(m.y, 1024)); } });
-  R.renderer.toneMappingExposure = st.exposure;
+  R.renderer.toneMappingExposure = st.exposure * EXPOSURE;
   st.fit();
   // the phone prepares this table's materials in the background, so the page never freezes while it opens
   st.wait = true;

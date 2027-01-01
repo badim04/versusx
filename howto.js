@@ -437,25 +437,25 @@ const hoop = (x = 160) => `<rect x="${x - 40}" y="22" width="80" height="50" rx=
   <ellipse cx="${x}" cy="76" rx="20" ry="4.5" fill="none" stroke="#f2551d" stroke-width="4"/><path d="M${x - 18} 78l6 22h24l6-22" fill="none" stroke="#fff" stroke-width="1.4"/>`;
 const hoopsH = {
   slides: [
-    { title: 'Swipe up to shoot', text: 'Flick the ball up toward the hoop. Aim with the direction, strength with how far you swipe.',
+    { title: 'Pull back and let go', text: 'Touch the court and pull back, like a catapult: the dots show where the ball starts out. The further you pull, the harder it flies.',
       art: svg(HB, `<rect y="120" width="320" height="80" fill="#c98a4b"/>${hoop()}<path d="M160 190 Q160 150 160 120" stroke="#c8ff3d" stroke-width="5" stroke-linecap="round" fill="none" stroke-dasharray="80" stroke-dashoffset="80">${an('stroke-dashoffset', '80;0;0', '0;.25;1', 3)}</path>
         ${fly('160,175;160,175;160,30;160,82;160,96', '0;.28;.6;.75;1', 3, bball)}`) },
-    { title: 'Swish 3, basket 2', text: 'A clean shot through the net is a swish (3 points). Any other basket is 2. Rim-outs and misses score nothing.',
+    { title: 'Swish 3, basket 2', text: 'A shot that touches nothing is a swish (3 points). One that goes in off the rim or the backboard is 2. Rim-outs and misses score nothing.',
       art: svg(HB, `<rect y="120" width="320" height="80" fill="#c98a4b"/>${hoop()}${fly('160,175;160,175;160,40;160,95', '0;.2;.55;.75', 3, bball)}${badge(250, 60, 'SWISH +3', '#c8ff3d', '#22355c', appear(0.72, 3))}`) },
-    { title: 'Get on fire', text: 'Make three in a row and you’re on fire: every basket is worth 1 more until you miss.',
+    { title: 'Get on fire', text: 'Make three in a row and you’re on fire: every basket is worth 1 more until you miss. In the last 10 seconds every basket counts double.',
       art: svg(HB, `<rect y="120" width="320" height="80" fill="#c98a4b"/>${hoop()}<circle cx="160" cy="150" r="26" fill="#ff7a1a" opacity=".35">${an('r', '22;30;22', '0;.5;1', 1)}</circle><g transform="translate(160,150)">${bball}</g>
         ${label(160, 192, '🔥 ON FIRE +1', '#ff7a1a', 16)}`) },
-    { title: 'The hoop moves', text: 'After 5 baskets your hoop starts sliding side to side, faster as you score more. Time your shot.',
+    { title: 'The hoop moves', text: 'Every shot is from a new spot. After 15 seconds the hoop starts sliding up and down, faster later on. It stays where it was when you let go.',
       art: svg(HB, `<rect y="120" width="320" height="80" fill="#c98a4b"/><g>${move('-60,0;60,0;-60,0', '0;.5;1', 3)}${hoop()}</g><g transform="translate(160,175)">${bball}</g>`) },
     { title: '60 seconds, most points wins', text: 'You both shoot at the same time for 60 seconds. Highest score when the buzzer goes wins.',
       art: svg(HB, `${label(100, 90, 'You', '#fff', 14)}${label(220, 90, 'Them', '#fff', 14)}${label(100, 135, '34', '#c8ff3d', 34)}${label(220, 135, '28', '#fff', 34)}${label(160, 180, '⏱ 0:00', '#ff8da1', 16)}`) },
   ],
   rules: [
     { h: 'The round', items: ['Both players shoot at the same time for 60 seconds, each at their own hoop.'] },
-    { h: 'Shooting', items: ['Swipe the ball upward. The direction aims, the length of the swipe sets the strength.', 'You can shoot about every 0.7 seconds. The server judges every shot, with a tiny random wobble so no one is perfect.'] },
-    { h: 'Points', items: ['Swish: 3. Basket: 2. Rim-out or miss: 0.', 'Three baskets in a row puts you on fire: +1 on every basket until you miss.'] },
-    { h: 'Moving hoop', items: ['After 5 baskets your hoop starts to move side to side; after 10 and 16 it moves faster and further.'] },
-    { h: 'Winning', items: ['Most points after 60 seconds wins. Equal points is a draw.'] },
+    { h: 'Shooting', items: ['Touch anywhere and pull back, then let go. The direction of the pull aims, its length sets the strength; the dots show the start of the flight.', 'The ball flies with real physics: it can drop clean, rattle in off the rim, bank in off the backboard or bounce out. What you see is exactly what counts, there is no luck in it.', 'Every shot is from a new spot, the same spots in the same order for both players. You can shoot about every 0.6 seconds.'] },
+    { h: 'Points', items: ['Swish (touches nothing): 3. Any other basket: 2. Rim-out or miss: 0.', 'Three baskets in a row puts you on fire: +1 on every basket until you miss.', 'Clutch time, the last 10 seconds: every basket counts double.'] },
+    { h: 'Moving hoop', items: ['The hoop is still for the first 15 seconds, then slides up and down, and faster and further for the last 22 seconds. The shot is judged with the hoop where it was when you let go.'] },
+    { h: 'Winning', items: ['After 3, 2, 1 you both shoot for 60 seconds. Most points wins. Equal points is a draw.'] },
   ],
 };
 

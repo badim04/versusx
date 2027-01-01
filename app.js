@@ -44,7 +44,7 @@ const GAME_LIST = [
   { id: 'ludo', name: 'Ludo', live: true, cat: 'board', desc: 'Roll, race your four tokens home, capture on the way. 2 to 4 players.' },
   { id: 'archery', name: 'Archery', live: true, cat: 'sports', desc: 'Read the wind, steady your aim, hit the gold.' },
   { id: 'pool', name: '8-Ball', live: true, cat: 'sports', desc: 'Pot your group, then the black. Real table physics.' },
-  { id: 'hoops', name: 'Basketball', live: true, cat: 'sports', desc: '60-second shootout. Swish for 3, get on fire.' },
+  { id: 'hoops', name: 'Basketball', live: true, cat: 'sports', desc: 'Pull back, let go. Real bounces, a new spot every shot, 60 seconds.' },
   { id: 'blocks', name: 'Block Duel', live: true, cat: 'arcade', desc: 'Same pieces, your own board. Clear lines, build streaks, outscore them before time runs out.' },
   { id: 'knockout', name: 'Knockout', live: true, cat: 'arcade', desc: 'Aim your bears, launch together, knock theirs off the ice before it breaks away.' },
   { id: 'bubbles', name: 'Bubble Shooter', live: true, cat: 'arcade', desc: 'Match three, drop the rest, and send rows crashing down on the other side.' },
@@ -1321,7 +1321,7 @@ function h2hAfter(g) {
 const TABLE_3D = {
   draft: ['.boardWrap', '#draft3d'], blackjack: ['#bjTable', '#bj3d'], whot: ['#whotTable', '#whot3d'], jackpot: ['#jpTable', '#jp3d'],
   connect4: ['#c4Table', '#c43d'], archery: ['#arStage', '#ar3d'], chess: ['#chessTable', '#chess3d'],
-  pool: ['#poolTable', '#pool3d'], hoops: ['#hoopsStage', '#hoops3d'], tanks: ['#tanksTable', '#tanks3d'],
+  pool: ['#poolTable', '#pool3d'], tanks: ['#tanksTable', '#tanks3d'],
   blocks: ['#blocksTable', '#blocks3d'], bubbles: ['#bubblesTable', '#bubbles3d'], knockout: ['#knockoutTable', '#knockout3d'], sea: ['#seaTable', '#sea3d'],
 };
 const HAS_GL = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
@@ -1341,7 +1341,7 @@ function open3d(game) {
 // fetch the 3D code early (while the player is still on the home or games page) so tables open at once
 const LOAD_3D = {
   chess: () => import('/versusx/board3d.js'), whot: () => import('/versusx/whot3d.js'), blackjack: () => import('/versusx/cards3d.js'), connect4: () => import('/versusx/c4-3d.js'),
-  pool: () => import('/versusx/pool3d.js'), hoops: () => import('/versusx/hoops3d.js'), archery: () => import('/versusx/archery3d.js'), tanks: () => import('/versusx/tanks3d.js'), rps: () => import('/versusx/duel3d.js'),
+  pool: () => import('/versusx/pool3d.js'), archery: () => import('/versusx/archery3d.js'), tanks: () => import('/versusx/tanks3d.js'), rps: () => import('/versusx/duel3d.js'),
   blocks: () => import('/versusx/blocks3d.js'), bubbles: () => import('/versusx/bubbles3d.js'), knockout: () => import('/versusx/knockout3d.js'), sea: () => import('/versusx/sea3d.js'),
 };
 const SAME_3D = { draft: 'chess', jackpot: 'blackjack', numduel: 'rps', wordduel: 'rps', picture: 'rps' };

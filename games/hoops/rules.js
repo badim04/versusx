@@ -1,36 +1,32 @@
-// Basketball shootout: both players shoot at the same time for 60 seconds. Swipe the ball at the hoop.
-// A clean shot is a swish (3 points), a good one goes in (2 points). Three baskets in a row and
-// you're on fire: +1 on every basket until you miss. As you score, your hoop starts to move.
-// The server decides every shot from the swipe and the hoop's position at that moment, with a
-// tiny random wobble so no one (human or computer) is perfect.
+// Basketball shootout: both players shoot at the same time for 60 seconds, each at their own hoop.
+// Pull the ball back and let go. It flies with real physics (physics.js): it can drop clean, rattle in off the rim,
+// bank in off the backboard, or bounce out. Every shot is from a new spot.
+//   Swish (touches nothing): 3 points.   Any other basket: 2 points.
+//   Three baskets in a row and you're on fire: +1 on every basket until you miss.
+//   Clutch time, the last 10 seconds: every basket counts double.
+// After 15 seconds the hoop starts sliding up and down, faster later on.
+// The server flies every shot itself with the same physics as the page, so what you see is what you get.
+import { simulate, spot, hoopY, aimFor, MAX_SPEED } from './physics.js';
+
 export const ROUND_MS = 60_000;
-export const MIN_GAP_MS = 650; // fastest you can shoot
-const POWER = 0.72; // the right swipe strength for the hoop's distance
+export const COUNTDOWN_MS = 3000; // 3, 2, 1 before the clock starts
+export const CLUTCH_MS = 10_000;
+export const MIN_GAP_MS = 600; // fastest you can shoot
+export { hoopY, spot };
 
-// where your hoop is, 0 = centre, -1/1 = edges; it moves once you have scored a few
-export function hoopX(made, ms) {
-  if (made < 5) return 0;
-  const speed = made < 10 ? 0.35 : made < 16 ? 0.6 : 0.85; // swings per second
-  const reach = made < 10 ? 0.45 : 0.7;
-  const t = ms / 1000;
-  // a smooth back-and-forth without Math.sin, so browser and server agree exactly
-  const ph = (t * speed) % 2, tri = ph < 1 ? ph : 2 - ph; // 0..1..0
-  const ease = tri * tri * (3 - 2 * tri); // smoothstep
-  return (ease * 2 - 1) * reach;
-}
-
-export function newGame({ sides = ['w', 'b'], now = Date.now() } = {}) {
+export function newGame({ sides = ['w', 'b'], now = Date.now(), seed = Math.floor(Math.random() * 2 ** 31) } = {}) {
+  const each = (v) => Object.fromEntries(sides.map((s) => [s, v]));
   return {
-    sides, startedAt: now, ply: 0, round: 1, result: null,
-    scores: Object.fromEntries(sides.map((s) => [s, 0])), made: Object.fromEntries(sides.map((s) => [s, 0])),
-    streak: Object.fromEntries(sides.map((s) => [s, 0])), shots: Object.fromEntries(sides.map((s) => [s, 0])),
-    last: Object.fromEntries(sides.map((s) => [s, null])), lastAt: Object.fromEntries(sides.map((s) => [s, -1e9])),
-    done: Object.fromEntries(sides.map((s) => [s, false])),
+    sides, seed, startedAt: now + COUNTDOWN_MS, ply: 0, round: 1, result: null,
+    scores: each(0), made: each(0), streak: each(0), shots: each(0), best: each(0), swishes: each(0),
+    last: each(null), lastAt: each(-1e9), done: each(false),
   };
 }
 
 export const pending = (s, side) => !s.result && !s.done[side];
 export const canMove = pending;
+// both players shoot from the same spots in the same order: shot number n is the same place for each
+export const spotFor = (s, side) => spot(s.seed, s.shots[side]);
 
 function finish(s) {
   const best = Math.max(...s.sides.map((p) => s.scores[p]));
@@ -38,57 +34,65 @@ function finish(s) {
   s.result = { winner: top.length === 1 ? top[0] : null, reason: 'points' };
 }
 
-// move: { action: 'shot', x (-1..1 aim), power (0..1), t (ms into the round when the player let go) }
-//   or { action: 'done' } (time is up). The hoop is judged where it was at t, if t is believable
-//   (at most 1.5 s before the server got the shot), so a slow connection doesn't move the hoop.
-// wobble(): the server's random hand wobble; now: the server clock.
-export function applyMove(state, move, side, { now = Date.now(), wobble = () => (Math.random() - 0.5) * 0.06 } = {}) {
+// move: { action: 'shot', vx, vy, t (ms into the round when the player let go) } or { action: 'done' } (time is up).
+// The hoop is judged where it was at t, if t is believable (at most 1.5 s before the server got the shot), so a slow
+// connection doesn't move the hoop.
+export function applyMove(state, move, side, { now = Date.now() } = {}) {
   if (!pending(state, side)) throw new Error('round over');
+  const serverMs = now - state.startedAt;
+  if (move?.action === 'shot' && serverMs < -150) throw new Error('wait for go');
   const s = structuredClone(state);
   s.ply++;
-  const serverMs = now - s.startedAt;
   if (move?.action === 'done' || serverMs >= ROUND_MS + 1500) {
     s.done[side] = true;
     if (s.sides.every((p) => s.done[p])) finish(s);
     return s;
   }
-  const x = Number(move?.x), power = Number(move?.power);
-  if (move?.action !== 'shot' || !Number.isFinite(x) || !Number.isFinite(power)) throw new Error('illegal move');
+  const vx = Number(move?.vx), vy = Number(move?.vy);
+  if (move?.action !== 'shot' || !Number.isFinite(vx) || !Number.isFinite(vy)) throw new Error('illegal move');
+  if (vx * vx + vy * vy > (MAX_SPEED * 1.02) ** 2) throw new Error('illegal move');
   const t = Number(move.t);
-  const ms = Number.isFinite(t) && t <= serverMs + 100 && t >= serverMs - 1500 ? Math.max(0, t) : serverMs;
+  const ms = Number.isFinite(t) && t <= serverMs + 100 && t >= serverMs - 1500 ? Math.max(0, t) : Math.max(0, serverMs);
   if (serverMs - s.lastAt[side] < MIN_GAP_MS - 150) throw new Error('too fast');
   s.lastAt[side] = serverMs;
-  s.shots[side]++;
-  const hoop = hoopX(s.made[side], ms);
-  const ex = (Math.max(-1.5, Math.min(1.5, x)) - hoop + wobble()) / 0.13; // how far off, in "rim widths"
-  const ey = (Math.max(0, Math.min(1.5, power)) - POWER + wobble()) / 0.12;
-  const off = Math.sqrt(ex * ex + ey * ey);
-  let kind = off < 0.35 ? 'swish' : off < 1 ? 'in' : off < 1.45 ? 'rim' : 'miss';
+  const from = spotFor(s, side), hy = hoopY(ms);
+  const fly = simulate({ ...from, vx, vy, hy });
+  const n = s.shots[side]++;
+  const kind = fly.swish ? 'swish' : fly.made ? 'in' : fly.touched ? 'rim' : 'miss';
+  const clutch = ms >= ROUND_MS - CLUTCH_MS;
   let pts = kind === 'swish' ? 3 : kind === 'in' ? 2 : 0;
   if (pts) {
     if (s.streak[side] >= 3) pts += 1; // on fire
+    if (clutch) pts *= 2;
     s.streak[side]++;
     s.made[side]++;
+    if (fly.swish) s.swishes[side]++;
+    s.best[side] = Math.max(s.best[side], s.streak[side]);
   } else s.streak[side] = 0;
   s.scores[side] += pts;
-  s.last[side] = { kind, pts, x, power, hoop, at: ms, fire: s.streak[side] >= 3 };
+  s.last[side] = { n, kind, pts, vx, vy, hy, from, at: ms, fire: s.streak[side] >= 3, clutch };
   return s;
 }
 
 export function view(s, side) {
   return {
-    sides: s.sides, startedAt: s.startedAt, scores: s.scores, made: s.made, streak: s.streak, shots: s.shots,
-    last: s.last, done: s.done, result: s.result, ply: s.ply, turn: pending(s, side) ? side : null, roundMs: ROUND_MS,
-    elapsed: Date.now() - s.startedAt, // lets the browser line its clock up with ours
+    sides: s.sides, seed: s.seed, startedAt: s.startedAt, scores: s.scores, made: s.made, streak: s.streak, shots: s.shots, best: s.best, swishes: s.swishes,
+    last: s.last, done: s.done, result: s.result, ply: s.ply, turn: pending(s, side) ? side : null, roundMs: ROUND_MS, countdownMs: COUNTDOWN_MS, clutchMs: CLUTCH_MS,
+    elapsed: Date.now() - s.startedAt, // lets the browser line its clock up with ours (below zero during 3, 2, 1)
   };
 }
 
-// computer player: aim at the hoop with an error that depends on the level
+// computer player: the shot that drops in, thrown with an error that depends on the level
 export function chooseMove(s, side, level = 'medium', now = Date.now()) {
   if (!pending(s, side)) return null;
   const ms = now - s.startedAt;
+  if (ms < 0) return null; // 3, 2, 1
   if (ms >= ROUND_MS) return { action: 'done' };
-  const err = { easy: 0.24, medium: 0.15, hard: 0.08 }[level] ?? 0.15;
-  const hoop = hoopX(s.made[side], ms + 30);
-  return { action: 'shot', x: hoop + (Math.random() - 0.5) * 2 * err, power: POWER + (Math.random() - 0.5) * 2 * err };
+  const err = { easy: 0.15, medium: 0.085, hard: 0.04 }[level] ?? 0.085;
+  const from = spotFor(s, side), v = aimFor(from.x, from.y, hoopY(ms), 0.9 + Math.random() * 0.25);
+  const off = () => 1 + (Math.random() - 0.5) * 2 * err;
+  let vx = v.vx * off(), vy = v.vy * off();
+  const sp = Math.sqrt(vx * vx + vy * vy);
+  if (sp > MAX_SPEED) { vx *= MAX_SPEED / sp; vy *= MAX_SPEED / sp; } // never harder than a player can throw
+  return { action: 'shot', vx, vy, t: ms };
 }

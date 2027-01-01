@@ -22,15 +22,17 @@ const D = {
 
 // type: k q r b n p · color: 'w' or 'b'
 // Lit from above: a soft gradient down the body, a dark edge, and a little shadow at the foot.
+// Bold and clean, so they read at a glance on a phone: white is bright with a near-black edge, black is deep with
+// light detail lines. The light comes from the left, so each piece has a lit side and a shaded side.
 const LOOK = {
-  w: { a: '#ffffff', b: '#d9d7cf', edge: '#4a4640', ln: '#7d786e', eye: '#3a3631' },
-  b: { a: '#77736d', b: '#34312e', edge: '#1b1917', ln: '#b3aea5', eye: '#efece4' },
+  w: { a: '#ffffff', b: '#dcd9d0', edge: '#2b2926', ln: '#2b2926', eye: '#2b2926' },
+  b: { a: '#6b6865', b: '#262321', edge: '#0f0e0d', ln: '#ece9e1', eye: '#ece9e1' },
 };
 const draw = (type, color) => {
   const L = LOOK[color], id = `cp${color}`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="chessPc" viewBox="0 0 45 45" width="180" height="180" aria-hidden="true"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="14" y1="6" x2="24" y2="40"><stop offset=".1" stop-color="${L.a}"/><stop offset="1" stop-color="${L.b}"/></linearGradient></defs>
-<ellipse cx="22.5" cy="39.4" rx="14.5" ry="2.6" fill="#000" opacity=".2"/><g fill="url(#${id})" stroke="${L.edge}" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">${(D[type] || '')
-    .replaceAll('class="ln"', `style="stroke:${L.ln};stroke-width:1.3"`).replaceAll('class="eye"', `style="fill:${L.eye};stroke:${L.eye}"`).replaceAll('class="st"', 'stroke-width="2.4"')}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="chessPc" viewBox="0 0 45 45" width="180" height="180" aria-hidden="true"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="9" y1="12" x2="37" y2="30"><stop offset=".42" stop-color="${L.a}"/><stop offset=".78" stop-color="${L.b}"/></linearGradient></defs>
+<ellipse cx="22.5" cy="40" rx="13.5" ry="2" fill="#000" opacity=".16"/><g fill="url(#${id})" stroke="${L.edge}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${(D[type] || '')
+    .replaceAll('class="ln"', `style="stroke:${L.ln};stroke-width:1.25;opacity:${color === 'w' ? 0.75 : 0.9}"`).replaceAll('class="eye"', `style="fill:${L.eye};stroke:${L.eye}"`).replaceAll('class="st"', 'stroke-width="2.4"')}</g></svg>`;
 };
 export const pieceSvg = (type, color) => draw(type, color);
 // the same as a picture for CSS: the phone draws it once and then only has to move it

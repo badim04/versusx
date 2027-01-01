@@ -182,8 +182,14 @@ export async function createWhot3d(host, { onPlay, onMarket, onBlocked } = {}) {
   const cards = []; // every moving card: { obj, from, to, t, dur, arc }
   function moveTo(obj, pos, quat, { dur = 0.45, arc = 0, delay = 0 } = {}) {
     let a = cards.find((x) => x.obj === obj);
+    const same = (p, q) => p.distanceToSquared(pos) < 1e-6 && Math.abs(q.dot(quat)) > 0.99999;
+    // The table is laid out again after every bit of news. A card already on its way to this very place keeps
+    // flying as it was (starting it over made it stop and go), and a card already lying there is left alone.
+    if (a ? same(a.p1, a.q1) : same(obj.position, obj.quaternion)) return;
+    const moving = !!a && a.t > 0;
     if (!a) { a = { obj }; cards.push(a); }
-    Object.assign(a, { p0: obj.position.clone(), q0: obj.quaternion.clone(), p1: pos.clone(), q1: quat.clone(), t: -delay, dur, arc });
+    // sent somewhere else in mid-air: it glides on from where it is and settles, with no second wind-up
+    Object.assign(a, { p0: obj.position.clone(), q0: obj.quaternion.clone(), p1: pos.clone(), q1: quat.clone(), t: moving ? 0 : -delay, dur, arc: moving ? 0 : arc, soft: moving });
   }
 
   // seats: me at the bottom, others around the table
@@ -373,7 +379,7 @@ export async function createWhot3d(host, { onPlay, onMarket, onBlocked } = {}) {
       const a = cards[i];
       a.t += dt;
       if (a.t < 0) continue;
-      const k = Math.min(1, a.t / a.dur), e = ease(k);
+      const k = Math.min(1, a.t / a.dur), e = a.soft ? 1 - (1 - k) ** 3 : ease(k);
       a.obj.position.lerpVectors(a.p0, a.p1, e);
       a.obj.position.y += Math.sin(Math.PI * k) * a.arc;
       a.obj.quaternion.slerpQuaternions(a.q0, a.q1, e);
